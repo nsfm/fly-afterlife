@@ -31,6 +31,7 @@ ap.add_argument("--seconds", type=float, default=20.0, help="body run length"); 
 ap.add_argument("--cord-seconds", type=float, default=10.0); ap.add_argument("--cord-seed", type=int, default=11)
 ap.add_argument("--cord-runaway-hz", type=float, default=10.0, help="the prefilter's runaway line: the whole cord's mean rate, Hz per cell, after the warm-up")
 ap.add_argument("--no-prefilter", action="store_true")
+ap.add_argument("--objective", default="v1", choices=["v1", "v2"], help="the score: v1 (stand / step / coord / progress) or v2 (+ a per-leg stance term: a leg held in the air or planted earns nothing; 09-23)")
 ap.add_argument("--lift-rule", default="standard", choices=["standard", "fine"], help="the lift rule the stepping and coordination terms read (objective.LIFT_RULES): standard = leg_pairs.py's 21 ms / 50 ms (the default); fine = the replay reader's 5 ms / 10 ms, which sees an 11 Hz swing")
 ap.add_argument("--keep-arrays", type=int, default=10, help="after each generation keep the .npz arrays and CSVs of the best K evaluations only (reads and logs are always kept)")
 ap.add_argument("--run-timeout", type=float, default=2400.0, help="seconds before one subprocess is killed and scored as failed")
@@ -112,7 +113,7 @@ def evaluate(gen: int, k: int, u, tag: str) -> dict:
         bo = os.path.join(d, f"{stem}_body_s{seed}")
         rc, tb = run_proc([py, "experiments/body_loop.py"] + PR.body_flags(p, csv_path, seed, args.seconds, bo), bo + ".log")
         if rc != 0: res[seed] = dict(rc=rc, t=tb); return
-        try: R = OB.read_body(bo, args.lift_rule); res[seed] = dict(rc=0, t=tb, reads=R, score=OB.score(R))
+        try: R = OB.read_body(bo, args.lift_rule); res[seed] = dict(rc=0, t=tb, reads=R, score=OB.score(R, args.objective))
         except Exception as e: res[seed] = dict(rc=-1, t=tb, err=repr(e))
     th = [threading.Thread(target=one, args=(s,)) for s in SEEDS]
     for t in th: t.start()
@@ -197,7 +198,7 @@ def main():
     MN_TYPES = legmn_types()
     cfg_path = os.path.join(RUN, "config.json")
     fixed = dict(popsize=args.popsize, sigma0=args.sigma0, seconds=args.seconds, seeds=args.seeds, cord_seconds=args.cord_seconds, cord_seed=args.cord_seed,
-                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, cma_seed=args.cma_seed)
+                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed)
     if os.path.exists(cfg_path):
         cfg = json.load(open(cfg_path)); diff = {k: (cfg["fixed"].get(k), v) for k, v in fixed.items() if cfg["fixed"].get(k) != v}
         if diff and not args.time_one: sys.exit(f"{LABEL}: resume with different fixed settings {diff}; use the original values or a new --name")

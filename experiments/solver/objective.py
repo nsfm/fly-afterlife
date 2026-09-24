@@ -84,7 +84,18 @@ def lift_credit(r: float) -> float:
     return max(0.0, 0.5 - 0.5 * (r - LIFT_SOFT) / (LIFT_ZERO - LIFT_SOFT))
 
 
-def score(R: dict) -> dict:
+# v2 (09-23, nate on the 0.57 clip: "the middle legs are pinned up in the air"): a per-leg STANCE term. a stepping leg is off the ground
+# 20-45 % of the time (the kinematic replay's swing fractions 0.32-0.42); a planted leg (off < 5 %) and a pinned one (off > 70 %) both
+# earn nothing, so holding a leg in the air stops being free. v2 weights: stand 0.10, step 0.20, coord 0.30, prog 0.20, stance 0.20.
+STANCE_ZERO_LO, STANCE_FULL_LO, STANCE_FULL_HI, STANCE_ZERO_HI = 0.05, 0.20, 0.45, 0.70
+W2 = dict(stand=0.10, step=0.20, coord=0.30, prog=0.20, stance=0.20)
+def stance_credit(off_frac: float) -> float:
+    if off_frac <= STANCE_ZERO_LO or off_frac >= STANCE_ZERO_HI: return 0.0
+    if off_frac < STANCE_FULL_LO: return (off_frac - STANCE_ZERO_LO) / (STANCE_FULL_LO - STANCE_ZERO_LO)
+    if off_frac > STANCE_FULL_HI: return (STANCE_ZERO_HI - off_frac) / (STANCE_ZERO_HI - STANCE_FULL_HI)
+    return 1.0
+
+def score(R: dict, version: str = "v1") -> dict:
     stand = float(np.clip(R["feet"] / STAND_FULL, 0.0, 1.0))
     step = float(np.mean([lift_credit(R["lift_hz"][l]) for l in LEG6]))
     cc = []
@@ -96,10 +107,12 @@ def score(R: dict) -> dict:
     coord = float(np.mean(cc)); prog = float(np.clip(R["speed_fwd"] / SPEED_CAP, 0.0, 1.0))
     pen_body = P_BODY if R["body"] > BODY_TOUCH else 0.0
     pen_mn = P_MN * R["mn_out_frac"]; pen_type = min(P_TYPE_CAP, P_TYPE * len(R["types_over"]))
-    pos = W_STAND * stand + W_STEP * step + W_COORD * coord + W_PROG * prog
+    stance = float(np.mean([stance_credit(R["off_frac"][l]) for l in LEG6]))
+    if version == "v2": pos = W2["stand"] * stand + W2["step"] * step + W2["coord"] * coord + W2["prog"] * prog + W2["stance"] * stance
+    else: pos = W_STAND * stand + W_STEP * step + W_COORD * coord + W_PROG * prog
     fell = R["body"] > BODY_FALL
     total = FALL_FACTOR * pos if fell else pos * (1.0 - min(0.9, pen_body + pen_mn + pen_type))
-    return dict(total=float(total), raw=float(pos), stand=stand, step=step, coord=coord, prog=prog, pen_body=pen_body, pen_mn=pen_mn, pen_type=pen_type, fell=bool(fell))
+    return dict(total=float(total), raw=float(pos), version=version, stand=stand, step=step, stance=stance, coord=coord, prog=prog, pen_body=pen_body, pen_mn=pen_mn, pen_type=pen_type, fell=bool(fell))
 
 
 def read_cord(prefix: str, warmup: float = 2.0, legmn_types=None) -> dict:
