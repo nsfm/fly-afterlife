@@ -7533,3 +7533,16 @@ caching the start settle (1.2 %), skipping empty registry rows (2 %).
 
 
 **the thorax's rocking, scored (09-23, 23:59).** nate asked whether the thorax or head staying level should score, or whether that overconstrains. measured before answering: the replay's real steps rock the thorax 2.2 deg sd in pitch and 2.5 in roll; the hop (hill_best) 6 and 33; every kept s1 vector 12-15 in pitch and 18-22 in roll, at less than half the replay's thorax height (0.57-0.61 against 1.36). not a constraint the search is near; the search is six to ten times outside it. so v2 (row 32) also takes a wobble penalty, shaped as the floor-touch penalty is and not as a reward: max(pitch sd, roll sd) free to 7 deg, 30 % off the score at 25. a target pose is not set (the replay's pitch is -1.3 deg; a level target would sculpt him). rescored: the plateau vector 0.568 -> 0.413, the steadiest two (g036_c05, g058_c05) 0.44 and the top. the height is left unscored for now; the crouch (thorax at 0.6) is real and noted, one term at a time. s3 launches on this rule when s1's budget ends.
+
+
+## the middle legs' levators (00:10 PDT, 09-24; nate: "middle legs being easiest to overdrive matches what we saw in our manual tuning. middle legs got a gait and good behavior while front and back were still stationary")
+
+the record agrees (item 7 lifted the right middle leg first; the compound arm had both middle legs stepping at 83-126 lifts while the front left managed 19-32; the solver's plateau pins the same pair). the wiring, read tonight, per leg pair in `brain_cord.npz`:
+
+| pair | levators (Tr flexor + acc.) | excitatory synapses in / cell | inhibitory in / cell | presynaptic partners / cell | depressors' excitatory in / cell |
+|---|---|---|---|---|---|
+| front | 21 | 190 | 200 | 28 | 2,092 |
+| middle | 18 | 2,274 | 1,696 | 117 | 3,015 |
+| hind | 18 | 330 | 271 | 33 | 4,435 |
+
+**the middle pair's levators take ten times the excitation per cell the front and hind pairs' do, from four times the partners, and the drivers are the same types at ten times the weight** (IN21A010 3,911 synapses onto the middle levators against 389 / 498; IN19B012 3,125 against 543 / 486; IN03A071 and IN20A.22A006 appear only on the middle). so a shared lift gain, and a shared levator gain, reach the middle pair first: at x3 they step, at x5 they are pinned, and the front and hind levators at 190-330 inputs have not yet moved. that is the manual tuning of 09-23 and the s1 loophole with one cause. what it is not yet: a claim about the fly. the completeness read of 09-23 15:19 used Pugliese's cell volumes, which cover the front-leg cells only; the front levators sit at x0.94 of the size fit, and the middle pair's volumes are not in hand, so "the middle levators are wired denser" and "T2 is reconstructed denser" cannot be told apart tonight. either way the solver should not be made to choose one gain for three pairs: the levator gain is split per pair (ledger 33, `levMN_f / levMN_m / levMN_h`), eleven parameters, from s3 on. the lift interneurons stay one set; the file carries no neuromere for an interneuron type, so they cannot be split the same way. s1's records keep the single `levMN`.

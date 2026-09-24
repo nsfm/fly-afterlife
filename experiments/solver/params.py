@@ -1,6 +1,6 @@
-"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): nine numbers, each one scalar on a named set or a named knob.
+"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): eleven numbers (nine until 09-24: the levator gain is now three, one per leg pair), each one scalar on a named set or a named knob.
 
-CMA-ES works in a unit cube u in [0, 1]^9; decode() maps u to the physical values:
+CMA-ES works in a unit cube u in [0, 1]^11; decode() maps u to the physical values:
   gains     log-uniform on [0.25, 16]: g = 2 ** (-2 + 6 u), so u = 1/3 is the file's own weight (g = 1)
   pic_g     the small tibia flexors' plateau strength G (--pic smallflex:G:3:3:50), uniform on [0, 1]; the arms of record ran 0.58
   dng100_hz DNg100's rate (--walk), uniform on [30, 150] Hz; the arms of record ran 100
@@ -23,8 +23,18 @@ GAIN_SETS = [
     ("cmdinh",   ["IN12B003", "IN19A004"], "31", "the command's own inhibitors (IN19A004 onto the levators)"),
     ("levinh",   ["IN16B016", "IN19A008"], "31", "the levators' other tonic inhibitors"),
     ("subnet",   ["IN17A001", "INXXX466", "IN16B036", "IN19A007", "IN09A002", "INXXX464"], "31", "Pugliese's rhythm subnet"),
-    ("levMN",    ["Tr flexor MN", "Acc. tr flexor MN"], "31", "the levator motor neurons themselves"),
+    # v2 (09-24, ledger 33): the levator gain split by leg pair. the middle pair's levators take ten times the excitation per cell the front
+    # and hind pairs' do (2,274 against 190 / 330 synapses; 117 presynaptic partners against 28 / 33), so one shared gain wakes the middle
+    # legs at x3 and pins them at x5 before the others move (nate's manual tuning and the s1 loophole, the same cause). the fifth field names
+    # the pair (world/legmn.npz: fl / ml / hl); an entry without one takes every cell of its types.
+    ("levMN_f",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the front legs' levator motor neurons", "fl"),
+    ("levMN_m",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the middle legs' levator motor neurons", "ml"),
+    ("levMN_h",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the hind legs' levator motor neurons", "hl"),
 ]
+def _pair_ids(pair: str) -> np.ndarray:
+    """the bodyIds of one leg pair's motor neurons (world/legmn.npz indexes brain_whole.npz)."""
+    lm = np.load("world/legmn.npz"); wb = np.load("brain_whole.npz", allow_pickle=True)["bodyId"].astype(np.int64)
+    return np.concatenate([wb[lm[f"{pair}_{s}"]] for s in "LR"])
 GAIN_LO, GAIN_HI = 0.25, 16.0
 NAMES = [s[0] for s in GAIN_SETS] + ["pic_g", "dng100_hz"]
 DIM = len(NAMES)
@@ -55,8 +65,10 @@ def write_csv(p: dict, path: str, tag: str, brain_types=None, brain_ids=None) ->
     if brain_types is None:
         b = np.load("brain_cord.npz", allow_pickle=True); brain_types = b["type"].astype(str); brain_ids = b["bodyId"].astype(np.int64)
     scale = {}; n = {}
-    for name, types, *_r in GAIN_SETS:
-        ids = brain_ids[np.isin(brain_types, types)]; n[name] = int(len(ids))
+    for name, types, _row, _what, *pair in GAIN_SETS:
+        ids = brain_ids[np.isin(brain_types, types)]
+        if pair: ids = ids[np.isin(ids, _pair_ids(pair[0]))]
+        n[name] = int(len(ids))
         for b_ in ids: scale[int(b_)] = scale.get(int(b_), 1.0) / p[name]
     os.makedirs(os.path.dirname(path) or ".", exist_ok=True)
     with open(BASE_CSV) as f, open(path, "w") as g:
