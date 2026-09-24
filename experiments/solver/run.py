@@ -124,7 +124,7 @@ def evaluate(gen: int, k: int, u, tag: str) -> dict:
     sc = [r["score"]["total"] if r["rc"] == 0 else -0.25 for r in res.values()]
     rec["total"] = float(np.mean(sc)); rec["reason"] = "" if all(r["rc"] == 0 for r in res.values()) else "a body run failed: " + ", ".join(f"s{s} rc {r['rc']}" for s, r in res.items() if r["rc"] != 0)
     comps = [r["score"] for r in res.values() if r["rc"] == 0]
-    if comps: rec["components"] = {c: float(np.mean([x[c] for x in comps])) for c in comps[0]}
+    if comps: rec["components"] = {c: float(np.mean([x[c] for x in comps])) for c in comps[0] if not isinstance(comps[0][c], str)}   # (09-24: v2's "version" string crashed the mean; s3-s5's first launch)
     return finish(rec, t0)
 
 
