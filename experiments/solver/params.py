@@ -59,6 +59,19 @@ def decode(u) -> dict:
     return out
 
 
+def encode(p: dict) -> np.ndarray:
+    """a params dict back into the unit cube; names the dict lacks take the file's own value, and levMN_f/m/h take a single levMN (s1's
+    records) when that is what the dict has. so a run can start from another run's best vector (--start-from), across the 09-24 split."""
+    u = u_file()
+    for i, n in enumerate(NAMES):
+        g = p.get(n, p.get("levMN") if n.startswith("levMN_") else None)
+        if g is None: continue
+        if n == "pic_g": u[i] = float(g)
+        elif n == "dng100_hz": u[i] = (float(g) - 30.0) / 120.0
+        else: u[i] = (np.log2(float(g)) + 2.0) / 6.0
+    return np.clip(u, 0.0, 1.0)
+
+
 def write_csv(p: dict, path: str, tag: str, brain_types=None, brain_ids=None) -> dict:
     """the base CSV with size = base / g on each set's cells. the header carries an extra, empty column named for the solver and the run
     (size.py reads bodyId and size only). returns {set: n cells touched}."""

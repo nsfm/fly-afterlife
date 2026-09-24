@@ -36,6 +36,7 @@ ap.add_argument("--lift-rule", default="standard", choices=["standard", "fine"],
 ap.add_argument("--keep-arrays", type=int, default=10, help="after each generation keep the .npz arrays and CSVs of the best K evaluations only (reads and logs are always kept)")
 ap.add_argument("--run-timeout", type=float, default=2400.0, help="seconds before one subprocess is killed and scored as failed")
 ap.add_argument("--cma-seed", type=int, default=1)
+ap.add_argument("--start-from", default="", help="start CMA at another run's best vector (experiments/solver/runs/<name>/best.json) instead of the file's own; names that run lacks take the file's value")
 ap.add_argument("--time-one", action="store_true", help="evaluate the file's own vector once, report the timings, and exit (no CMA)")
 args = ap.parse_args()
 
@@ -198,7 +199,7 @@ def main():
     MN_TYPES = legmn_types()
     cfg_path = os.path.join(RUN, "config.json")
     fixed = dict(popsize=args.popsize, sigma0=args.sigma0, seconds=args.seconds, seeds=args.seeds, cord_seconds=args.cord_seconds, cord_seed=args.cord_seed,
-                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed)
+                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed, start_from=args.start_from)
     if os.path.exists(cfg_path):
         cfg = json.load(open(cfg_path)); diff = {k: (cfg["fixed"].get(k), v) for k, v in fixed.items() if cfg["fixed"].get(k) != v}
         if diff and not args.time_one: sys.exit(f"{LABEL}: resume with different fixed settings {diff}; use the original values or a new --name")
@@ -215,7 +216,11 @@ def main():
     if os.path.exists(es_path):
         es = pickle.load(open(es_path, "rb")); log(f"resumed at generation {es.countiter}{' (a pending generation)' if os.path.exists(pend_path) else ''}")
     else:
-        es = cma.CMAEvolutionStrategy(PR.u_file(), args.sigma0, dict(bounds=[0.0, 1.0], popsize=args.popsize, seed=args.cma_seed, verbose=-9))
+        u0 = PR.u_file()
+        if args.start_from:
+            b = json.load(open(os.path.join(HERE, "runs", args.start_from, "best.json"))); u0 = PR.encode(b["params"])
+            log(f"start vector: {args.start_from}'s best ({b['tag']}, {b['total']:+.4f} under its rule): {PR.describe(PR.decode(u0))}")
+        es = cma.CMAEvolutionStrategy(u0, args.sigma0, dict(bounds=[0.0, 1.0], popsize=args.popsize, seed=args.cma_seed, verbose=-9))
     gen_times = []
     while not es.stop():
         gen = es.countiter if not os.path.exists(pend_path) else json.load(open(pend_path))["gen"]

@@ -179,3 +179,14 @@ that step), and every kept vector rocks the thorax 17-20 deg sd against the repl
 the ten kept s1 candidates rescored under v2: the plateau vector 0.568 -> 0.413; the steadiest two (g036_c05, g058_c05, the most even feet)
 0.44 and the top. v1 stays the default; every run's config records which rule scored it. the thorax height (the s1 vectors carry it at
 0.6 of the replay's, a crouch) is read but not scored yet.
+
+## the overnight queue (09-24, after s1's budget ends ~08:15)
+
+| run | objective | start | CMA seed | sigma0 | hours | what it asks |
+|---|---|---|---|---|---|---|
+| s3 | v2, 11 params | the file's vector | 7 | 0.35 | 7 | a fresh search under the new rule |
+| s4 | v2, 11 params | s1's best (`--start-from s1`; levMN 3.58 on all three pairs) | 3 | 0.2 | 5 | whether s1's basin holds up once pinned legs and rocking cost |
+| s5 | v2, 11 params | the file's vector | 11 | 0.5 | 5 | a wide throw for a different basin |
+
+each run's best is rendered at its end (real speed and a fifth) to `world/body/loop/solver_best_<run>_<tag>*.mp4`. `--start-from` maps a
+run's best by name; a single `levMN` fills all three pair gains.
