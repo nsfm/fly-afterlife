@@ -31,7 +31,7 @@ ap.add_argument("--seconds", type=float, default=20.0, help="body run length"); 
 ap.add_argument("--cord-seconds", type=float, default=10.0); ap.add_argument("--cord-seed", type=int, default=11)
 ap.add_argument("--cord-runaway-hz", type=float, default=10.0, help="the prefilter's runaway line: the whole cord's mean rate, Hz per cell, after the warm-up")
 ap.add_argument("--no-prefilter", action="store_true")
-ap.add_argument("--objective", default="v1", choices=["v1", "v2"], help="the score: v1 (stand / step / coord / progress) or v2 (+ a per-leg stance term: a leg held in the air or planted earns nothing; 09-23)")
+ap.add_argument("--objective", default="v1", choices=["v1", "v2", "v3"], help="the score: v1 (stand / step / coord / progress), v2 (+ a per-leg stance term and a thorax wobble penalty; 09-23), v3 (v2 with progress = speed / 8 mm/s instead of / 2; 09-24)")
 ap.add_argument("--lift-rule", default="standard", choices=["standard", "fine"], help="the lift rule the stepping and coordination terms read (objective.LIFT_RULES): standard = leg_pairs.py's 21 ms / 50 ms (the default); fine = the replay reader's 5 ms / 10 ms, which sees an 11 Hz swing")
 ap.add_argument("--keep-arrays", type=int, default=10, help="after each generation keep the .npz arrays and CSVs of the best K evaluations only (reads and logs are always kept)")
 ap.add_argument("--run-timeout", type=float, default=2400.0, help="seconds before one subprocess is killed and scored as failed")
