@@ -230,10 +230,14 @@ def main():
         u = u0.copy(); u[S_IDX] = np.asarray(x, float); return u
     lo = np.zeros(len(S_IDX)); hi = np.ones(len(S_IDX))
     for spec in [b for b in args.bounds.split(",") if b]:
-        n, a, b_ = spec.split(":"); j = S_IDX.index(PR.NAMES.index(n)); lo[j] = (np.log2(float(a)) + 2.0) / 6.0; hi[j] = (np.log2(float(b_)) + 2.0) / 6.0
+        n, a, b_ = spec.split(":")
+        if n in frozen: log(f"bounds on a frozen name ignored: {spec}"); continue
+        j = S_IDX.index(PR.NAMES.index(n)); lo[j] = (np.log2(float(a)) + 2.0) / 6.0; hi[j] = (np.log2(float(b_)) + 2.0) / 6.0
     stds = np.ones(len(S_IDX))
     for spec in [b for b in args.stds.split(",") if b]:
-        n, m = spec.split(":"); stds[S_IDX.index(PR.NAMES.index(n))] = float(m)
+        n, m = spec.split(":")
+        if n in frozen: continue
+        stds[S_IDX.index(PR.NAMES.index(n))] = float(m)
     if os.path.exists(es_path):
         es = pickle.load(open(es_path, "rb")); log(f"resumed at generation {es.countiter}{' (a pending generation)' if os.path.exists(pend_path) else ''}")
     else:
