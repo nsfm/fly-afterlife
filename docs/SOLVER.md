@@ -6,7 +6,7 @@ nate, on why to build it at all: *"it gives us another comparison point, like th
 
 ## what it optimises
 
-CMA-ES (pycma 4.5, `uv add cma`) over eleven numbers (nine until 09-24; the levator gain is now one per leg pair, ledger 33), each a scalar on a named set of cell types or a named knob, searched in a unit cube.
+CMA-ES (pycma 4.5, `uv add cma`) over fourteen numbers (nine until 09-24; eleven with the levator gain per leg pair, ledger 33; fourteen with the push side's three sets, ledger 35), each a scalar on a named set of cell types or a named knob, searched in a unit cube.
 per candidate: a size CSV, a 10 s cord-only prefilter (`world/cord.py`), then the honest body (`experiments/body_loop.py`, 20 s) on seeds
 11 and 12, scored from the saved arrays with the readers' own rules; the score is the mean over the two seeds. the solver edits no engine,
 no body and no reader: every term it moves already exists as a flag or as the size path.
@@ -24,6 +24,11 @@ no body and no reader: every term it moves already exists as a flag or as the si
 | 7 | levMN_f | the front legs' Tr flexor MN, Acc. tr flexor MN (21) | x0.25-16, log | x1 | 31, 33 |
 | 8 | levMN_m | the middle legs' (18) | x0.25-16, log | x1 | 31, 33 |
 | 9 | levMN_h | the hind legs' (18) | x0.25-16, log | x1 | 31, 33 |
+| 10 | pushexc | IN20A.22A001/004/005/007/028/036, IN04B027/031, IN12A001, IN19A010, IN17A017 | x0.25-16, log | x1 | 35 |
+| 11 | pushinh | IN19A005, IN16B020, IN13A006, IN08A007, IN08A002, IN13A014 | x0.25-16, log | x1 | 35 |
+| 12 | pushMN | Ti extensor, Tr extensor, Sternotrochanter, Pleural remotor/abductor, Sternal posterior rotator MNs | x0.25-16, log | x1 | 35 |
+
+(09-24 20:30, ledger 35: the push side had no lever. the first nine sets held the lift side's excitors and motor neurons, the hold side's inhibitors and the release; none of the top eight excitors of the tibia extensors, the depressors or the remotors was in any set, and the one solver cell among their inputs, IN13B006 in `release`, inhibits the depressors. from s7 on the vector is fourteen; s1-s6's records lack the three, which `--start-from` fills at x1.)
 
 (s1 searched one levMN gain on all 57. 09-24: the middle pair's levators take ten times the excitation per cell the front and hind pairs' do, 2,274 against 190 / 330 synapses, so one gain wakes the middle legs at x3 and pins them at x5 before the others move; split per pair from s3 on. s1's records have `levMN`; s3's have the three.)
 | 8 | pic_g | the small tibia flexors' plateau, `--pic smallflex:G:3:3:50` | G 0-1 | 0.58 (the arms of record) | 9 |

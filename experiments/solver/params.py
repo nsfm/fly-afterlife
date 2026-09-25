@@ -1,6 +1,6 @@
-"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): eleven numbers (nine until 09-24: the levator gain is now three, one per leg pair), each one scalar on a named set or a named knob.
+"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): fourteen numbers (nine until 09-24 00:10; eleven with the levator gain per leg pair; fourteen with the push side's three, 09-24 20:30), each one scalar on a named set or a named knob.
 
-CMA-ES works in a unit cube u in [0, 1]^11; decode() maps u to the physical values:
+CMA-ES works in a unit cube u in [0, 1]^14; decode() maps u to the physical values:
   gains     log-uniform on [0.25, 16]: g = 2 ** (-2 + 6 u), so u = 1/3 is the file's own weight (g = 1)
   pic_g     the small tibia flexors' plateau strength G (--pic smallflex:G:3:3:50), uniform on [0, 1]; the arms of record ran 0.58
   dng100_hz DNg100's rate (--walk), uniform on [30, 150] Hz; the arms of record ran 100
@@ -30,6 +30,11 @@ GAIN_SETS = [
     ("levMN_f",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the front legs' levator motor neurons", "fl"),
     ("levMN_m",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the middle legs' levator motor neurons", "ml"),
     ("levMN_h",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the hind legs' levator motor neurons", "hl"),
+    # v3 (09-24 20:30, ledger 35): the push side had no lever. none of the top eight excitors of the tibia extensors, the depressors or the
+    # remotors was in a set, and the one solver cell among their inputs (IN13B006, in "release") inhibits the depressors. three sets:
+    ("pushexc",  ["IN20A.22A001", "IN20A.22A007", "IN20A.22A004", "IN20A.22A005", "IN20A.22A036", "IN20A.22A028", "IN04B031", "IN04B027", "IN12A001", "IN19A010", "IN17A017"], "35", "the push side's excitors (the 20A/22A, 04B, 12A, 19A010, 17A017 cells that top the extensor and depressor lists)"),
+    ("pushinh",  ["IN19A005", "IN16B020", "IN13A006", "IN08A007", "IN08A002", "IN13A014"], "35", "the push side's premotor inhibitors"),
+    ("pushMN",   ["Ti extensor MN", "Tr extensor MN", "Sternotrochanter MN", "Pleural remotor/abductor MN", "Sternal posterior rotator MN"], "35", "the push motor neurons (tibia extensors, depressors, remotors)"),
 ]
 def _pair_ids(pair: str) -> np.ndarray:
     """the bodyIds of one leg pair's motor neurons (world/legmn.npz indexes brain_whole.npz)."""
