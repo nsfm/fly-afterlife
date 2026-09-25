@@ -10,12 +10,13 @@ the rocking, the extensor and depressor rates. NOT A RESULT: a probe of the leve
 import os, sys, json, time, argparse, subprocess, threading, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); os.chdir(os.path.dirname(os.path.dirname(HERE)))
 from solver import params as PR, objective as OB
-ap = argparse.ArgumentParser(); ap.add_argument("--from", dest="base", required=True); ap.add_argument("--sets", default="", help="one gain at a time: set,set,..."); ap.add_argument("--grid", default="", help="a full cross: set1:g,g,g;set2:g,g (every combination, the base added)"); ap.add_argument("--gains", default="0.25,2,4,8,16")
+ap = argparse.ArgumentParser(); ap.add_argument("--from", dest="base", required=True); ap.add_argument("--sets", default="", help="one gain at a time: set,set,..."); ap.add_argument("--single", default="", help="one at a time with per-set values: set1:g,g;set2:g,g (pic_g and dng100_hz take their physical values)"); ap.add_argument("--grid", default="", help="a full cross: set1:g,g,g;set2:g,g (every combination, the base added)"); ap.add_argument("--gains", default="0.25,2,4,8,16")
 ap.add_argument("--objective", default="v4"); ap.add_argument("--name", required=True); ap.add_argument("--seeds", default="11,12"); ap.add_argument("--seconds", type=float, default=20.0); ap.add_argument("--concurrent", type=int, default=16)
 args = ap.parse_args(); RUN = os.path.join(HERE, "runs", args.name); os.makedirs(RUN, exist_ok=True)
 base = json.load(open(os.path.join(HERE, "runs", args.base, "best.json")))["params"]; base = PR.decode(PR.encode(base))   # fills the sets the base run lacked at x1
 cands = [("base", base)]
 if args.sets: cands += [(f"{st}_x{g:g}", dict(base, **{st: float(g)})) for st in args.sets.split(",") for g in map(float, args.gains.split(","))]
+if args.single: cands += [(f"{a.split(':')[0]}_x{float(g):g}", dict(base, **{a.split(":")[0]: float(g)})) for a in args.single.split(";") for g in a.split(":")[1].split(",")]
 if args.grid:
     import itertools; axes = [(a.split(":")[0], [float(x) for x in a.split(":")[1].split(",")]) for a in args.grid.split(";")]
     for combo in itertools.product(*[v for _, v in axes]):
