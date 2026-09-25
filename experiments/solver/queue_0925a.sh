@@ -1,5 +1,5 @@
 #!/bin/sh
-# s12 relaunched (09-25 00:05) after its bounds-on-a-frozen-name crash: the wide throw from the file's vector with pushMN x2.8 and
+# s12 relaunched (09-24 23:58) after its bounds-on-a-frozen-name crash: the wide throw from the file's vector with pushMN x2.8 and
 # coordI x2.8 preset; the timing sets frozen at x1 (the night probe: swing / stance hurt or fall at x2-4, stancegate moves nothing).
 cd /home/nate/code/fly-afterlife; Q=experiments/solver/runs/queue_0925a.log; mkdir -p experiments/solver/runs/s12
 echo "$(date) s12 start" >> $Q
