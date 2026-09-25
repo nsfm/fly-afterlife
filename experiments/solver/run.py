@@ -36,6 +36,12 @@ ap.add_argument("--lift-rule", default="standard", choices=["standard", "fine"],
 ap.add_argument("--keep-arrays", type=int, default=10, help="after each generation keep the .npz arrays and CSVs of the best K evaluations only (reads and logs are always kept)")
 ap.add_argument("--run-timeout", type=float, default=2400.0, help="seconds before one subprocess is killed and scored as failed")
 ap.add_argument("--cma-seed", type=int, default=1)
+# 09-24 21:30 (docs/REVIEW_SOLVER_SEQUENCE.md, step 4): a reduced search space, per-set bounds, per-set step, a stall rule
+ap.add_argument("--freeze", default="", help="parameter names held at the start vector's values (comma-separated); CMA runs in the remaining dimensions")
+ap.add_argument("--bounds", default="", help="per-set gain bounds, name:lo:hi,... (gains, not cube units; e.g. pushexc:0.5:6,pushMN:0.5:6)")
+ap.add_argument("--stds", default="", help="per-set step multipliers on sigma0, name:mult,... (pycma CMA_stds)")
+ap.add_argument("--stall", default="", help="GENS:DELTA: stop when the best-so-far has not risen by more than DELTA in GENS generations")
+ap.add_argument("--min-sigma", type=float, default=0.0, help="stop when CMA's step in the cube falls under this")
 ap.add_argument("--start-from", default="", help="start CMA at another run's best vector (experiments/solver/runs/<name>/best.json) instead of the file's own; names that run lacks take the file's value")
 ap.add_argument("--time-one", action="store_true", help="evaluate the file's own vector once, report the timings, and exit (no CMA)")
 args = ap.parse_args()
@@ -199,12 +205,15 @@ def main():
     MN_TYPES = legmn_types()
     cfg_path = os.path.join(RUN, "config.json")
     fixed = dict(popsize=args.popsize, sigma0=args.sigma0, seconds=args.seconds, seeds=args.seeds, cord_seconds=args.cord_seconds, cord_seed=args.cord_seed,
-                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed, start_from=args.start_from)
+                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed, start_from=args.start_from, freeze=args.freeze, bounds=args.bounds, stds=args.stds)
     if os.path.exists(cfg_path):
         cfg = json.load(open(cfg_path)); diff = {k: (cfg["fixed"].get(k), v) for k, v in fixed.items() if cfg["fixed"].get(k) != v}
         if diff and not args.time_one: sys.exit(f"{LABEL}: resume with different fixed settings {diff}; use the original values or a new --name")
     else:
-        dump(cfg_path, dict(SOLVER=args.name, NOT_A_RESULT=True, created=now(), fixed=fixed, names=PR.NAMES, sets=PR.GAIN_SETS, base_csv=PR.BASE_CSV,
+        u0 = PR.u_file()
+        if args.start_from:
+            b = json.load(open(os.path.join(HERE, "runs", args.start_from, "best.json"))); u0 = PR.encode(b["params"])
+        dump(cfg_path, dict(SOLVER=args.name, NOT_A_RESULT=True, created=now(), fixed=fixed, names=PR.NAMES, sets=PR.GAIN_SETS, base_csv=PR.BASE_CSV, u0=[float(x) for x in u0],
                             body_stack=" ".join(PR.BODY_STACK), cord_stack=" ".join(PR.CORD_STACK), weights=weights()))
     log(f"start (NOT A RESULT): hours {args.hours}, popsize {args.popsize}, concurrent {args.concurrent} x {args.threads} threads, seeds {SEEDS}, body {args.seconds:g} s, cord {args.cord_seconds:g} s")
     if args.time_one:
@@ -213,38 +222,55 @@ def main():
         return
     import cma
     es_path = os.path.join(RUN, "es.pkl"); pend_path = os.path.join(RUN, "pending.json")
+    u0 = np.array(json.load(open(cfg_path))["u0"], float)   # the start vector (the file's, or --start-from's best at creation), fixed for the run
+    frozen = [n for n in args.freeze.split(",") if n]; bad = [n for n in frozen if n not in PR.NAMES]
+    if bad: sys.exit(f"{LABEL}: --freeze names not in the vector: {bad}")
+    S_IDX = [i for i, n in enumerate(PR.NAMES) if n not in frozen]   # the searched dimensions; CMA lives in this subspace
+    def expand(x):
+        u = u0.copy(); u[S_IDX] = np.asarray(x, float); return u
+    lo = np.zeros(len(S_IDX)); hi = np.ones(len(S_IDX))
+    for spec in [b for b in args.bounds.split(",") if b]:
+        n, a, b_ = spec.split(":"); j = S_IDX.index(PR.NAMES.index(n)); lo[j] = (np.log2(float(a)) + 2.0) / 6.0; hi[j] = (np.log2(float(b_)) + 2.0) / 6.0
+    stds = np.ones(len(S_IDX))
+    for spec in [b for b in args.stds.split(",") if b]:
+        n, m = spec.split(":"); stds[S_IDX.index(PR.NAMES.index(n))] = float(m)
     if os.path.exists(es_path):
         es = pickle.load(open(es_path, "rb")); log(f"resumed at generation {es.countiter}{' (a pending generation)' if os.path.exists(pend_path) else ''}")
     else:
-        u0 = PR.u_file()
-        if args.start_from:
-            b = json.load(open(os.path.join(HERE, "runs", args.start_from, "best.json"))); u0 = PR.encode(b["params"])
-            log(f"start vector: {args.start_from}'s best ({b['tag']}, {b['total']:+.4f} under its rule): {PR.describe(PR.decode(u0))}")
-        es = cma.CMAEvolutionStrategy(u0, args.sigma0, dict(bounds=[0.0, 1.0], popsize=args.popsize, seed=args.cma_seed, verbose=-9))
-    gen_times = []
+        if args.start_from: log(f"start vector: {args.start_from}'s best: {PR.describe(PR.decode(u0))}")
+        if frozen: log(f"frozen at the start's values: {', '.join(f'{n} {PR.decode(u0)[n]:.3g}' for n in frozen)}; searching {len(S_IDX)}: {', '.join(PR.NAMES[i] for i in S_IDX)}")
+        if args.bounds: log(f"bounds (gains): {args.bounds}")
+        opts = dict(bounds=[list(map(float, lo)), list(map(float, hi))], popsize=args.popsize, seed=args.cma_seed, verbose=-9)
+        if args.stds: opts["CMA_stds"] = list(map(float, stds))
+        es = cma.CMAEvolutionStrategy(np.clip(u0[S_IDX], lo, hi), args.sigma0, opts)
+    gen_times = []; best_hist = []
+    stall_g, stall_d = (int(args.stall.split(":")[0]), float(args.stall.split(":")[1])) if args.stall else (0, 0.0)
     while not es.stop():
         gen = es.countiter if not os.path.exists(pend_path) else json.load(open(pend_path))["gen"]
         if args.generations and gen >= args.generations: log(f"stop: {gen} generations done (--generations)"); break
         left = DEADLINE - time.time(); est = float(np.mean(gen_times)) if gen_times else 0.0
         if left <= 0 or (gen_times and left < est): log(f"stop: {left / 60:.0f} min left in the budget, a generation takes ~{est / 60:.0f}"); break
         if os.path.exists(pend_path):
-            P = json.load(open(pend_path)); U = [np.array(x) for x in P["U"]]
+            P = json.load(open(pend_path)); U = [np.array(x) for x in P["U"]]; X = [np.array(x) for x in P.get("X", [u[S_IDX] for u in U])]
         else:
-            U = es.ask(); dump(pend_path, dict(SOLVER=args.name, gen=gen, U=[list(map(float, x)) for x in U]))
+            X = es.ask(); U = [expand(x) for x in X]; dump(pend_path, dict(SOLVER=args.name, gen=gen, U=[list(map(float, x)) for x in U], X=[list(map(float, x)) for x in X]))
             with open(es_path + ".tmp", "wb") as f: pickle.dump(es, f)
             os.replace(es_path + ".tmp", es_path)   # the post-ask state: a resume tells these same solutions
         tg = time.time(); log(f"generation {gen}: {len(U)} candidates")
         recs = evaluate_many(gen, U, load_done())
         if any(r is None or r.get("aborted") for r in recs) or time.time() > DEADLINE:
             ABORT.set(); log(f"generation {gen} did not finish inside the budget; pending, resumable"); break
-        es.tell(U, [-r["total"] for r in recs])
+        es.tell(X, [-r["total"] for r in recs])
         with open(es_path + ".tmp", "wb") as f: pickle.dump(es, f)
         os.replace(es_path + ".tmp", es_path); os.remove(pend_path)
-        dump(os.path.join(RUN, f"gen_{gen:03d}.json"), dict(SOLVER=args.name, NOT_A_RESULT=True, gen=gen, sigma=float(es.sigma), mean_u=list(map(float, es.mean)), mean_params=PR.decode(es.mean),
+        dump(os.path.join(RUN, f"gen_{gen:03d}.json"), dict(SOLVER=args.name, NOT_A_RESULT=True, gen=gen, sigma=float(es.sigma), mean_u=list(map(float, expand(es.mean))), mean_params=PR.decode(expand(es.mean)),
                                                            population=[dict(tag=r["tag"], u=r["u"], params=r["params"], total=r["total"], reason=r.get("reason", ""), components=r.get("components")) for r in recs]))
         gen_times.append(time.time() - tg); b = update_best(); prune(args.keep_arrays)
         log(f"generation {gen} done in {gen_times[-1]:.0f} s: best of generation {max(r['total'] for r in recs):+.4f}, best so far {b['total']:+.4f} ({b['tag']}: {PR.describe(b['params'])}); "
-            f"CMA mean {PR.describe(PR.decode(es.mean))}, sigma {es.sigma:.3f}")
+            f"CMA mean {PR.describe(PR.decode(expand(es.mean)))}, sigma {es.sigma:.3f}")
+        best_hist.append(b["total"])
+        if stall_g and len(best_hist) > stall_g and best_hist[-1] - best_hist[-1 - stall_g] <= stall_d: log(f"stop: the best rose {best_hist[-1] - best_hist[-1 - stall_g]:+.4f} in {stall_g} generations (--stall {args.stall})"); break
+        if args.min_sigma and es.sigma < args.min_sigma: log(f"stop: CMA's step {es.sigma:.4f} under --min-sigma {args.min_sigma}"); break
     update_best(); log(f"end: {time.time() - T_START:.0f} s in this invocation")
 
 
