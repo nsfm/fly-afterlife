@@ -195,3 +195,15 @@ the ten kept s1 candidates rescored under v2: the plateau vector 0.568 -> 0.413;
 
 each run's best is rendered at its end (real speed and a fifth) to `world/body/loop/solver_best_<run>_<tag>*.mp4`. `--start-from` maps a
 run's best by name; a single `levMN` fills all three pair gains.
+
+## the objective, v3 and v4 (09-24)
+
+v3: v2 with progress = forward speed / 8 mm/s (the replay 10.4) instead of / 2, ledger 34. v4 (ledger 36, from docs/REVIEW_SOLVER_OBJECTIVE.md):
+
+total = M x (0.25 step + 0.25 stance + 0.20 coord + 0.30 progress) x (1 - min(0.9, penalties)), a fall x0.02, where M = 0.5 + 0.5 x
+clip((weight on the tarsi / the whole ground reaction - 0.50) / 0.45, 0, 1). the stance band: 0 at <= 0.03 of the time off the ground, full
+0.10-0.55, 0 at >= 0.75. wobble: 0.30 x clip((max(pitch sd, roll sd) - 5) / 10, 0, 1). the MN penalty: 0.20 x the fraction of leg MNs
+above 60 Hz. `stand` is gone into M. the replay 0.972; s1 / s3 / s6's bests 0.271 / 0.320 / 0.309; the connectome standing still 0.257.
+
+`experiments/solver/probe.py` runs one gain at a time on top of a run's best (no CMA) and prints each candidate's v4 parts, the weight on
+the feet, the speed, the rocking and the extensor / depressor rates: the review's "probe before searching".
