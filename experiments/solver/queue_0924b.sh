@@ -1,5 +1,5 @@
 #!/bin/sh
-# the second queue of 09-24 (18:55): objective v3 (progress = speed / 8 mm/s), three four-hour runs from three starts. nate: the long runs
+# the second queue of 09-24 (18:15): objective v3 (progress = speed / 8 mm/s), three four-hour runs from three starts. nate: the long runs
 # plateau on a strategy anyway, redirect sooner. s3 stopped at generation 94 (+0.477 under v2, resumable on v2); s4 / s5 never ran.
 cd /home/nate/code/fly-afterlife; Q=experiments/solver/runs/queue_0924b.log
 run() { N=$1; shift; mkdir -p experiments/solver/runs/$N; echo "$(date) $N start" >> $Q; uv run python experiments/solver/run.py --name $N "$@" --lift-rule fine --objective v3 --concurrent 16 --threads 1 > experiments/solver/runs/$N/stdout.log 2>&1; echo "$(date) $N end" >> $Q; sh experiments/solver/render_best.sh $N >> $Q 2>&1; }
