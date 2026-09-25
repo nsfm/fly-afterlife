@@ -10,7 +10,7 @@ the rocking, the extensor and depressor rates. NOT A RESULT: a probe of the leve
 import os, sys, json, time, argparse, subprocess, threading, numpy as np
 HERE = os.path.dirname(os.path.abspath(__file__)); sys.path.insert(0, os.path.dirname(HERE)); os.chdir(os.path.dirname(os.path.dirname(HERE)))
 from solver import params as PR, objective as OB
-ap = argparse.ArgumentParser(); ap.add_argument("--from", dest="base", required=True); ap.add_argument("--sets", default="", help="one gain at a time: set,set,..."); ap.add_argument("--vectors", default="", help="run:tag,tag: re-run those evaluations' vectors (no base)"); ap.add_argument("--single", default="", help="one at a time with per-set values: set1:g,g;set2:g,g (pic_g and dng100_hz take their physical values)"); ap.add_argument("--grid", default="", help="a full cross: set1:g,g,g;set2:g,g (every combination, the base added)"); ap.add_argument("--gains", default="0.25,2,4,8,16")
+ap = argparse.ArgumentParser(); ap.add_argument("--from", dest="base", required=True); ap.add_argument("--sets", default="", help="one gain at a time: set,set,..."); ap.add_argument("--flags", default="", help="tag:--x v --y w;tag2:...: the base vector with raw body flags appended (argparse takes the last)"); ap.add_argument("--vectors", default="", help="run:tag,tag: re-run those evaluations' vectors (no base)"); ap.add_argument("--single", default="", help="one at a time with per-set values: set1:g,g;set2:g,g (pic_g and dng100_hz take their physical values)"); ap.add_argument("--grid", default="", help="a full cross: set1:g,g,g;set2:g,g (every combination, the base added)"); ap.add_argument("--gains", default="0.25,2,4,8,16")
 ap.add_argument("--objective", default="v4"); ap.add_argument("--name", required=True); ap.add_argument("--seeds", default="11,12"); ap.add_argument("--seconds", type=float, default=20.0); ap.add_argument("--concurrent", type=int, default=16)
 args = ap.parse_args(); RUN = os.path.join(HERE, "runs", args.name); os.makedirs(RUN, exist_ok=True)
 base = json.load(open(os.path.join(HERE, "runs", args.base, "best.json")))["params"]; base = PR.decode(PR.encode(base))   # fills the sets the base run lacked at x1
@@ -24,10 +24,13 @@ if args.grid:
     import itertools; axes = [(a.split(":")[0], [float(x) for x in a.split(":")[1].split(",")]) for a in args.grid.split(";")]
     for combo in itertools.product(*[v for _, v in axes]):
         cands.append(("_".join(f"{n}_x{g:g}" for (n, _), g in zip(axes, combo)), dict(base, **{n: float(g) for (n, _), g in zip(axes, combo)})))
+extra = {}
+if args.flags:
+    for a in args.flags.split(";"): t, fl = a.split(":", 1); extra[t] = fl.split(); cands.append((t, dict(base)))
 SEEDS = [int(s) for s in args.seeds.split(",")]; jobs = []
 for tag, p in cands:
     csv = os.path.join(RUN, f"PROBE_{tag}.csv"); PR.write_csv(p, csv, f"PROBE_{args.name}_{tag}")
-    for sd in SEEDS: jobs.append((tag, sd, PR.body_flags(p, csv, sd, args.seconds, os.path.join(RUN, f"PROBE_{tag}_s{sd}")), os.path.join(RUN, f"PROBE_{tag}_s{sd}")))
+    for sd in SEEDS: jobs.append((tag, sd, PR.body_flags(p, csv, sd, args.seconds, os.path.join(RUN, f"PROBE_{tag}_s{sd}")) + extra.get(tag, []), os.path.join(RUN, f"PROBE_{tag}_s{sd}")))
 sem = threading.Semaphore(args.concurrent); env = dict(os.environ, NUMBA_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1"); out = {}
 def one(j):
     tag, sd, flags, o = j
