@@ -62,6 +62,7 @@ def read_body(prefix: str, rule: str = "standard") -> dict:
     P = D["thorax"].astype(float); ya = _yaw(D["quat"].astype(float)); dP = np.diff(P[W:, :2], axis=0) * 1000; h = np.stack([np.cos(ya[W + 1:]), np.sin(ya[W + 1:])], 1)
     R["speed_fwd"] = float((dP * h).sum(1).mean()); R["speed_abs"] = float(np.linalg.norm(dP, axis=1).mean()); R["thorax_z"] = float(P[W:, 2].mean())
     qw, qx, qy, qz = D["quat"].astype(float)[W:].T   # v2: the thorax's rocking. pitch / roll sd after the warm-up (the replay's real steps: 2.2 / 2.5 deg; the hop: 6 / 33; the s1 plateau: 15 / 22)
+    R["pitch_mean"] = float(np.degrees(np.arcsin(np.clip(2 * (qw * qy - qz * qx), -1, 1))).mean()); R["roll_mean"] = float(np.degrees(np.arctan2(2 * (qw * qx + qy * qz), 1 - 2 * (qx ** 2 + qy ** 2))).mean())   # v5: the lean (the replay -0.6 / -0.3; the push probe +37 in pitch)
     R["pitch_sd"] = float(np.degrees(np.arcsin(np.clip(2 * (qw * qy - qz * qx), -1, 1))).std()); R["roll_sd"] = float(np.degrees(np.arctan2(2 * (qw * qx + qy * qz), 1 - 2 * (qx ** 2 + qy ** 2))).std())
     hz = C["frames"].astype(float)[W // 10:].mean(0) * 100.0; ty = C["type"].astype(str)
     R["mn_mean_hz"] = float(hz.mean()); R["mn_out_frac"] = float(((hz < MN_RANGE[0]) | (hz > MN_RANGE[1])).mean())
@@ -94,7 +95,7 @@ def lift_credit(r: float) -> float:
 STANCE_ZERO_LO, STANCE_FULL_LO, STANCE_FULL_HI, STANCE_ZERO_HI = 0.05, 0.20, 0.45, 0.70
 W2 = dict(stand=0.10, step=0.20, coord=0.30, prog=0.20, stance=0.20)
 WOBBLE_FREE, WOBBLE_FULL, P_WOBBLE = 7.0, 25.0, 0.30
-# v4 (09-24 21:40, docs/REVIEW_SOLVER_OBJECTIVE.md): support as a multiplier on every positive term (an additive support term is won by
+# v4 (09-24 20:50, docs/REVIEW_SOLVER_OBJECTIVE.md): support as a multiplier on every positive term (an additive support term is won by
 # standing still; a multiplier pays for support only in proportion to what the legs do); the stance band from the replay's own read
 # (its legs are off the ground 0.09-0.49 of the time); wobble tightened (free to 5 deg, full at 15); the MN penalty's silent half dropped
 # (69-84 % of leg MNs are silent everywhere, the file's weights included); stand merged into M.
@@ -102,6 +103,7 @@ SUPPORT_LO, SUPPORT_HI, M_FLOOR = 0.50, 0.95, 0.5
 STANCE4 = (0.03, 0.10, 0.55, 0.75)
 WOBBLE4_FREE, WOBBLE4_FULL = 5.0, 15.0
 W4 = dict(step=0.25, stance=0.25, coord=0.20, prog=0.30)
+LEAN_FREE, LEAN_FULL, P_LEAN = 10.0, 30.0, 0.30   # v5 (09-24 21:05, nate on the probe's clip: leaning forward heavily): a penalty on max(|pitch mean|, |roll mean|); v4 scored the rocking and not the lean, and pushexc x4 stands at +37 deg for free
 def stance_credit4(off_frac: float) -> float:
     z0, f0, f1, z1 = STANCE4
     if off_frac <= z0 or off_frac >= z1: return 0.0
@@ -124,20 +126,21 @@ def score(R: dict, version: str = "v1") -> dict:
         if p["few"]: cc += [0.0, 0.0]; continue
         gate = min(1.0, min(R["lifts"][LEG6[a]], R["lifts"][LEG6[b]]) / PAIR_LIFTS)
         cc += [gate * _ramp(p["ratio"], BOTH_OFF_ZERO, BOTH_OFF_GOOD), gate * _ramp(p["anti"], ANTI_ZERO, ANTI_GOOD) * min(1.0, p["n"] / ANTI_N)]
-    coord = float(np.mean(cc)); prog = float(np.clip(R["speed_fwd"] / (SPEED_CAP_V3 if version in ("v3", "v4") else SPEED_CAP), 0.0, 1.0))
+    coord = float(np.mean(cc)); prog = float(np.clip(R["speed_fwd"] / (SPEED_CAP_V3 if version in ("v3", "v4", "v5") else SPEED_CAP), 0.0, 1.0))
     pen_body = P_BODY if R["body"] > BODY_TOUCH else 0.0
-    wob = max(R.get("pitch_sd", 0.0), R.get("roll_sd", 0.0)); pen_wobble = P_WOBBLE * float(np.clip((wob - WOBBLE4_FREE) / (WOBBLE4_FULL - WOBBLE4_FREE), 0.0, 1.0)) if version == "v4" else P_WOBBLE * float(np.clip((wob - WOBBLE_FREE) / (WOBBLE_FULL - WOBBLE_FREE), 0.0, 1.0)) if version in ("v2", "v3") else 0.0
-    mnf = R.get("mn_above_frac", float("nan")) if version == "v4" else R["mn_out_frac"]
+    wob = max(R.get("pitch_sd", 0.0), R.get("roll_sd", 0.0)); pen_wobble = P_WOBBLE * float(np.clip((wob - WOBBLE4_FREE) / (WOBBLE4_FULL - WOBBLE4_FREE), 0.0, 1.0)) if version in ("v4", "v5") else P_WOBBLE * float(np.clip((wob - WOBBLE_FREE) / (WOBBLE_FULL - WOBBLE_FREE), 0.0, 1.0)) if version in ("v2", "v3") else 0.0
+    mnf = R.get("mn_above_frac", float("nan")) if version in ("v4", "v5") else R["mn_out_frac"]
+    lean = max(abs(R.get("pitch_mean", 0.0)), abs(R.get("roll_mean", 0.0))); pen_lean = P_LEAN * float(np.clip((lean - LEAN_FREE) / (LEAN_FULL - LEAN_FREE), 0.0, 1.0)) if version == "v5" else 0.0
     pen_mn = P_MN * mnf if np.isfinite(mnf) else 0.0;   # (a run with no MN log, the replay: no penalty, not the cap)
     pen_type = min(P_TYPE_CAP, P_TYPE * len(R["types_over"]))
-    stance = float(np.mean([(stance_credit4 if version == "v4" else stance_credit)(R["off_frac"][l]) for l in LEG6]))
+    stance = float(np.mean([(stance_credit4 if version in ("v4", "v5") else stance_credit)(R["off_frac"][l]) for l in LEG6]))
     support = float(np.clip((R.get("feet_share", 0.0) - SUPPORT_LO) / (SUPPORT_HI - SUPPORT_LO), 0.0, 1.0)); M = M_FLOOR + (1.0 - M_FLOOR) * support
-    if version == "v4": pos = M * (W4["step"] * step + W4["stance"] * stance + W4["coord"] * coord + W4["prog"] * prog)
+    if version in ("v4", "v5"): pos = M * (W4["step"] * step + W4["stance"] * stance + W4["coord"] * coord + W4["prog"] * prog)
     elif version in ("v2", "v3"): pos = W2["stand"] * stand + W2["step"] * step + W2["coord"] * coord + W2["prog"] * prog + W2["stance"] * stance
     else: pos = W_STAND * stand + W_STEP * step + W_COORD * coord + W_PROG * prog
     fell = R["body"] > BODY_FALL
-    total = FALL_FACTOR * pos if fell else pos * (1.0 - min(0.9, pen_body + pen_mn + pen_type + pen_wobble))
-    return dict(total=float(total), raw=float(pos), version=version, support=support, M=M, feet_share=float(R.get("feet_share", float("nan"))), stand=stand, step=step, stance=stance, coord=coord, prog=prog, pen_body=pen_body, pen_wobble=pen_wobble, pen_mn=pen_mn, pen_type=pen_type, fell=bool(fell))
+    total = FALL_FACTOR * pos if fell else pos * (1.0 - min(0.9, pen_body + pen_mn + pen_type + pen_wobble + pen_lean))
+    return dict(total=float(total), raw=float(pos), version=version, support=support, M=M, feet_share=float(R.get("feet_share", float("nan"))), stand=stand, step=step, stance=stance, coord=coord, prog=prog, pen_body=pen_body, pen_wobble=pen_wobble, pen_lean=pen_lean, lean=lean, pen_mn=pen_mn, pen_type=pen_type, fell=bool(fell))
 
 
 def read_cord(prefix: str, warmup: float = 2.0, legmn_types=None) -> dict:
