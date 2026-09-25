@@ -1,6 +1,6 @@
-"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): sixteen numbers (nine until 09-24 00:10; eleven with the levator gain per leg pair; fourteen with the push side's three at 20:30; sixteen at 21:17: pushexc split by target, pushinh dropped, two coordination sets), each one scalar on a named set or a named knob.
+"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): nineteen numbers (nine until 09-24 00:10; eleven with the levator gain per leg pair; fourteen with the push side's three at 20:30; sixteen at 21:17: pushexc split by target, pushinh dropped, two coordination sets; nineteen at 23:10: the stance-timing sets), each one scalar on a named set or a named knob.
 
-CMA-ES works in a unit cube u in [0, 1]^16; decode() maps u to the physical values:
+CMA-ES works in a unit cube u in [0, 1]^19; decode() maps u to the physical values:
   gains     log-uniform on [0.25, 16]: g = 2 ** (-2 + 6 u), so u = 1/3 is the file's own weight (g = 1)
   pic_g     the small tibia flexors' plateau strength G (--pic smallflex:G:3:3:50), uniform on [0, 1]; the arms of record ran 0.58
   dng100_hz DNg100's rate (--walk), uniform on [30, 150] Hz; the arms of record ran 100
@@ -42,6 +42,12 @@ GAIN_SETS = [
     # coordI: same-side neighbours (the tripod's other half; no term scores it yet).
     ("coordC",   ["IN04B018", "IN07B006", "AN19B014", "AN19B004", "IN08A010", "IN08A003", "AN06B004"], "38", "left-right antiphase carriers for the middle and front pairs"),
     ("coordI",   ["IN02A003", "IN01A007", "IN01A010", "IN01A009", "IN03A001"], "38", "same-side front-middle-hind antiphase carriers"),
+    # the stance-timing sets (09-24 23:10, docs/REVIEW_STANCE_TIMING.md, ledger 39): he lifts and he swings forward but nothing ties the two;
+    # the wrong pairings (levators with remotors, depressors with promotors) outweigh the right ones 45,005 to 30,839 synapses. "swing"
+    # pairs lift with promotion (purity 0.83), "stancegate" is the inhibitory stance gate (0.99), "stance" pairs depressors with remotors (0.93).
+    ("swing",     ["IN17A052", "IN17A061", "IN19A016", "IN08A043", "IN16B061", "IN08A036"], "39", "lift-with-promotion carriers (23 excitatory / 69 inhibitory cells)"),
+    ("stancegate", ["IN12B002", "IN16B014", "IN08A012", "IN16B098", "IN16B074", "IN13B033"], "39", "the inhibitory stance gate (30 cells)"),
+    ("stance",    ["IN21A017", "IN01A011", "IN01A020", "IN18B006", "INXXX032", "IN18B038", "IN12A027"], "39", "depressors-with-remotors carriers (40 excitatory cells)"),
 ]
 def _pair_ids(pair: str) -> np.ndarray:
     """the bodyIds of one leg pair's motor neurons (world/legmn.npz indexes brain_whole.npz)."""
