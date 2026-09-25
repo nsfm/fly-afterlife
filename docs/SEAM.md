@@ -7588,3 +7588,22 @@ the queue cancelled at 20:29 (s6 at generation 42, +0.414 under v3; s7 and s8 ne
 the replay is a tripod with the hind legs a quarter cycle late (contralateral pairs antiphase, front pair strongest at R 0.81; front and middle of each tripod in phase, the hind 0.25 behind); no solver best locks any contralateral pair above R 0.55. lm-rh co-lifts in every run including the replay, likely the body's load transfer and not a coupling.
 
 **v4, taken as the review specifies (ledger 36):** support as a multiplier M = 0.5 + 0.5 x ramp(feet / whole ground reaction, 0.50 -> 0.95) on 0.25 step + 0.25 stance + 0.20 coord + 0.30 progress; the stance band 0 / 0.03, 1 / 0.10-0.55, 0 / 0.75; wobble free to 5, full at 15; the MN penalty on the fraction above 60 Hz only; `stand` gone into M. the replay 0.972; s1 / s3 / s6's bests 0.271 / 0.320 / 0.309; the file's standing arm 0.257, below all three (the multiplier's point: an additive support term let standing still win at 0.353). rescoring every stored evaluation, v4 picks in each run a candidate the run passed over, with 0.13-0.19 more of the weight on the feet at the same or lower speed. what was not added, and why: a height target (a pose; the kneelers sit higher than the lurchers), load-share evenness (the replay is itself uneven), ipsilateral phase (no lever; the first pattern term), joint ranges (the push reads them without asking). the review's caveat stands in the row: with the levers of s1-s6, support and stepping trade against each other (no s6 candidate at >= 0.85 step carries more than 0.63 on its feet), so v4 pulls toward fewer, better-supported steps unless the push levers make them compatible. hence the probe before the search: one push gain at a time on s6's best (`experiments/solver/probe.py`, running).
+
+
+## the push probe: one gain takes him off his knees (22:05 PDT, 09-24; `experiments/solver/probe.py --from s6 --sets pushexc,pushinh,pushMN --gains 0.25,2,4,8,16 --objective v4`; 16 candidates x 2 seeds, 285 s)
+
+s6's best with one push gain replaced, scored under v4 (the base 0.314; weight on the feet 0.59; extensors and depressors 0.0 Hz):
+
+| candidate | v4 | feet / W | step | stance | coord | fwd mm/s | wobble deg | Ti ext Hz | depressor Hz | fell |
+|---|---|---|---|---|---|---|---|---|---|---|
+| base (s6 best) | 0.314 | 0.59 | 0.91 | 0.92 | 0.26 | 0.48 | 5.1 | 0.0 | 0.0 | 0 |
+| pushexc x2 | 0.412 | 0.90 | 0.80 | 0.85 | 0.14 | 0.56 | 6.7 | 0.2 | 0.1 | 0 |
+| **pushexc x4** | **0.534** | **1.00** | 0.97 | 0.97 | **0.46** | 0.42 | 8.2 | 21.4 | 24.8 | 0 |
+| pushexc x8 | 0.141 | 0.64 | 0.58 | 0.37 | 0.30 | -0.17 | 43 | 75 | 79 | 1 |
+| pushexc x16 | 0.000 | 0.00 | | | | | 94 | 94 | 132 | 2 |
+| pushinh x0.25 .. x16 | 0.30 .. 0.23 | 0.55 .. 0.32 | | | | 0.4-0.5 | 5-7 | 0.0 | 0.0 | 0 |
+| pushMN x2 | 0.451 | 0.87 | 0.85 | 0.91 | 0.41 | 0.68 | 7.9 | 8.8 | 0.8 | 0 |
+| pushMN x4, x8 | 0.000 | 0.00 | | | | | 150-164 | 27-54 | 15-46 | 2 |
+| pushMN x16 | 0.145 | 0.88 | 0.65 | 0.68 | 0.08 | -1.26 | 57 | 101 | 103 | 0 |
+
+**x4 on the eleven push excitors puts all of his weight on his feet** (1.00 from 0.59), wakes the tibia extensors to 21 Hz and the depressors to 25 (from 0.0), keeps the stepping (0.97) and the stance (0.97), and doubles the coordination (0.46 from 0.26): v4 0.534, above every solver best (0.27-0.32) by more than the whole gap between them. it rocks a little more (8 deg from 5) and it is not faster (0.42 mm/s). x2 on the push motor neurons does half of it (feet 0.87, 8.8 Hz extensors, 0.68 mm/s, 0.451). the push inhibitors move nothing in either direction (the extensors stay at 0.0 at x0.25 on their inhibitors: it is drive they lack, not release). x8 and beyond on either excitatory lever is runaway (extensors 75-100 Hz, wobble 43-164 deg, falls). the window is narrow, x2-x4, and it exists. so the review's caveat (support and stepping trade off with the old levers) is answered on the first probe: with a push lever they do not. what the probe does not show is walking: the push is on, the weight is on the feet, the legs step in a better order, and he goes 0.4 mm/s. s9 (v4, four hours, sigma 0.2, CMA seed 5) is seeded from this vector (`--start-from probe_push`) the moment its render finishes; the question it asks is whether, with the push on, the fourteen gains can turn support and steps into distance. rendered at `world/body/loop/probe_pushexc_x4*.mp4`.
