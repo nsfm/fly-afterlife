@@ -1,4 +1,4 @@
-"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): sixteen numbers (nine until 09-24 00:10; eleven with the levator gain per leg pair; fourteen with the push side's three at 20:30; sixteen at 22:05: pushexc split by target, pushinh dropped, two coordination sets), each one scalar on a named set or a named knob.
+"""the solver's parameter vector (docs/SOLVER.md, "the parameter set"): sixteen numbers (nine until 09-24 00:10; eleven with the levator gain per leg pair; fourteen with the push side's three at 20:30; sixteen at 21:17: pushexc split by target, pushinh dropped, two coordination sets), each one scalar on a named set or a named knob.
 
 CMA-ES works in a unit cube u in [0, 1]^16; decode() maps u to the physical values:
   gains     log-uniform on [0.25, 16]: g = 2 ** (-2 + 6 u), so u = 1/3 is the file's own weight (g = 1)
@@ -32,7 +32,7 @@ GAIN_SETS = [
     ("levMN_h",  ["Tr flexor MN", "Acc. tr flexor MN"], "31/33", "the hind legs' levator motor neurons", "hl"),
     # v3 (09-24 20:30, ledger 35): the push side had no lever. none of the top eight excitors of the tibia extensors, the depressors or the
     # remotors was in a set, and the one solver cell among their inputs (IN13B006, in "release") inhibits the depressors. three sets:
-    # v4 (09-24 22:05, docs/REVIEW_SOLVER_LEVERS.md, ledger 38): pushexc split by TARGET (the lineage split does not separate them): the
+    # v4 (09-24 21:17, docs/REVIEW_SOLVER_LEVERS.md, ledger 38): pushexc split by TARGET (the lineage split does not separate them): the
     # depressors' drivers and the tibia extensors'; the extensor side saturates first. pushinh dropped (it moved nothing at any gain, x0.25-16).
     ("pushdep",  ["IN20A.22A001", "IN20A.22A028", "IN19A010", "IN17A017"], "35/38", "the depressors' excitors (19 % of their excitation, 1.5 % of the tibia extensors')"),
     ("pushext",  ["IN20A.22A007", "IN20A.22A004", "IN20A.22A005", "IN20A.22A036", "IN04B031", "IN04B027", "IN12A001"], "35/38", "the tibia extensors' excitors (21 % of their excitation)"),

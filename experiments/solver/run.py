@@ -36,7 +36,7 @@ ap.add_argument("--lift-rule", default="standard", choices=["standard", "fine"],
 ap.add_argument("--keep-arrays", type=int, default=10, help="after each generation keep the .npz arrays and CSVs of the best K evaluations only (reads and logs are always kept)")
 ap.add_argument("--run-timeout", type=float, default=2400.0, help="seconds before one subprocess is killed and scored as failed")
 ap.add_argument("--cma-seed", type=int, default=1)
-# 09-24 21:30 (docs/REVIEW_SOLVER_SEQUENCE.md, step 4): a reduced search space, per-set bounds, per-set step, a stall rule
+# 09-24 21:10 (docs/REVIEW_SOLVER_SEQUENCE.md, step 4): a reduced search space, per-set bounds, per-set step, a stall rule
 ap.add_argument("--freeze", default="", help="parameter names held at the start vector's values (comma-separated); CMA runs in the remaining dimensions")
 ap.add_argument("--bounds", default="", help="per-set gain bounds, name:lo:hi,... (gains, not cube units; e.g. pushexc:0.5:6,pushMN:0.5:6)")
 ap.add_argument("--stds", default="", help="per-set step multipliers on sigma0, name:mult,... (pycma CMA_stds)")
