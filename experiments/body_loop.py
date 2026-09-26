@@ -51,6 +51,8 @@ ap.add_argument("--terrain", default="flat", help="the ground (09-25, ledger 41)
 ap.add_argument("--hp-side", default="both", choices=["both", "split"], help="--senses v2: both = every hair plate type at one rate on either side of the coxa's neutral (the runs of record); split = SNpp45 (hp45) only on the protracted side (pitch under neutral) and SNpp52 + xx (hp52) only on the retracted side (Pratt 2026: a plate reports its own limit)")
 ap.add_argument("--hp-thr", type=float, default=0.0, help="--senses v2: the hair plates silent inside this fraction of the half-range from neutral, rising linearly to --hp-hz at the limit beyond it (0 = from neutral, the runs of record)")
 ap.add_argument("--untyped-enc", default="load", choices=["load", "unload", "off"], help="--senses v2: the untyped leg proprioceptors (SNppxx): load = in the load row with the campaniforms (the runs of record); unload = their own row at --leg-load-hz x clip(-dF/dt x 50 ms / F_stand, 0, 2), firing as the leg unloads (Harris 2022's unloading subgroup, unidentifiable in the file); off = not driven")
+ap.add_argument("--contact", default="raw", choices=["raw", "hyst"], help="--senses v2: how touch and the unloading row see the foot's contact (09-25, REVIEW_SENSES_PHYSICS R2): raw = the per-ms force over 0.05 uN (the runs of record: 94-177 flips a second per leg while he stands); hyst = a contact state that turns on above --contact-on uN and off after --contact-off-ms ms at or below 0.05 (one touchdown per step on the saved arrays); the unloading row fires only while the state is on")
+ap.add_argument("--contact-on", type=float, default=0.5); ap.add_argument("--contact-off-ms", type=int, default=10)
 ap.add_argument("--sense-gain", default="", help="ROW[:PAIR]:G,... multiply a sense row's rate (ROW in claw_e claw_f hook_f hook_e hp hp45 hp52 load untyped tact; PAIR f / m / h, all pairs if omitted)")
 ap.add_argument("--sense-delay", type=int, default=0, help="every sense row's rate delivered from this many ms ago (Karashchuk 2025: 5-15 ms in life; 0 = none, the runs of record)")
 ap.add_argument("--sense-tonic", default="", help="a json of {row_leg: Hz}: those rows held at those rates whatever the body does (the tonic-senses control; review_senses_phase.py --tonic writes it)")
@@ -489,7 +491,7 @@ if args.log_v:   # the membrane logger (09-22, campaign item 2b), as in world/co
     _vt = [x for x in args.log_v.split(",") if x]; _vc = [np.flatnonzero(mty == t_) for t_ in _vt]; _vi = np.concatenate(_vc).astype(np.int64); _vg = np.repeat(np.arange(len(_vt)), [len(c_) for c_ in _vc]); _vn = np.maximum(np.bincount(_vg, minlength=len(_vt)), 1)
     VMS = np.zeros((n_ms, len(_vt)), np.float32); print(f"logging the membrane of {len(_vi)} cells of {len(_vt)} types: " + ", ".join(f"{t_} {len(c_)}" for t_, c_ in zip(_vt, _vc)))
 else: VMS = None
-state = {"walk_gain": 0.0}; prev_knee = None; t_touch = np.full(6, -1e9); was_on = np.zeros(6, bool); force_ok = True; Fsm = np.zeros(6); prevF = np.zeros(6)
+state = {"walk_gain": 0.0}; prev_knee = None; t_touch = np.full(6, -1e9); was_on = np.zeros(6, bool); c_low = [0] * 6; force_ok = True; Fsm = np.zeros(6); prevF = np.zeros(6)
 NONLEG = np.array([i for i, s_ in enumerate(segs) if not any(s_.startswith(l + "_") for l in LEG6)]); pad_on = np.zeros(6, bool); BODYF = np.zeros((n_ms // 10 + 1, 2), np.float32)   # the feet's and the whole body's ground reaction, per 10 ms (F2)
 for ms in range(n_ms):
     t = ms / 1000.0; state["walk_gain"] = (min(1.0, (t - args.warmup) / args.walk_ramp) if args.walk_ramp > 0 else 1.0) if t >= args.warmup else 0.0
@@ -523,9 +525,14 @@ for ms in range(n_ms):
             if args.hp_side == "split": state[f"hp45_{leg}"] = args.hp_hz * x_ if a_ < n_ else 0.0; state[f"hp52_{leg}"] = args.hp_hz * x_ if a_ >= n_ else 0.0
             else: state[f"hp_{leg}"] = args.hp_hz * x_
             if args.untyped_enc == "unload": state[f"untyped_{leg}"] = args.leg_load_hz * clip01(-dF[i] * 0.05 / F_stand, 2.0)
-            on_ = bool(F[i] > 0.05)
+            if args.contact == "hyst":   # (09-25, R2) the contact state: on above --contact-on, off after --contact-off-ms ms at or below 0.05
+                if F[i] > args.contact_on: c_low[i] = 0; on_ = True
+                elif F[i] <= 0.05: c_low[i] += 1; on_ = bool(was_on[i] and c_low[i] < args.contact_off_ms)
+                else: c_low[i] = 0; on_ = bool(was_on[i])
+            else: on_ = bool(F[i] > 0.05)
             if on_ and not was_on[i]: t_touch[i] = t
             was_on[i] = on_; state[f"tact_{leg}"] = (args.tactile_hz * (5.0 if (t - t_touch[i]) < 0.030 - 1e-9 else 1.0)) if on_ else 0.0
+            if args.untyped_enc == "unload" and args.contact == "hyst" and not on_: state[f"untyped_{leg}"] = 0.0   # (R2) the unloading row only while the contact state is on
         if args.slow_mv > 0:
             if len(SLOW_BY_LEG[leg]): M._ext[SLOW_BY_LEG[leg]] = np.float32(args.slow_mv * ld)
             if args.cocon > 0 and len(SWING_BY_LEG[leg]): M._ext[SWING_BY_LEG[leg]] = np.float32(args.cocon * args.slow_mv * ld)
