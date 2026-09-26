@@ -182,7 +182,8 @@ else:   # --senses v2 (campaign item 6, 09-22): every row from world/leg_senses.
     from fly_afterlife.receptors import Hold
     from fly_afterlife.leg_senses import leg_cells, union, counts
     LS = leg_cells(mbid); U = "(campaign item 6, 09-22; rate unsourced)"
-    _cs = union(LS, ("campaniform", "untyped") if args.untyped_enc == "load" else ("campaniform",))   # (09-25, REVIEW_SENSES_PHYSICS R1) off / unload take the untyped cells out of the floor as well, or the floor keeps them at 15 Hz tonic; _quiet = union(LS, ("club", "hook_39", "hook_41", "co_unclassified"))
+    # (09-25, REVIEW_SENSES_PHYSICS R1) --untyped-enc off / unload take the untyped cells out of the floor as well, or the floor keeps them at 15 Hz tonic
+    _cs = union(LS, ("campaniform", "untyped") if args.untyped_enc == "load" else ("campaniform",)); _quiet = union(LS, ("club", "hook_39", "hook_41", "co_unclassified"))
     for rc in _fl:
         if rc.name == "floor_leg_proprio":
             _old = rc.cells; rc.cells = _cs; rc.transducer.source = rc.source = f"the standing floor on the leg's campaniform + untyped cells only (leg_senses.npz; {len(np.intersect1d(_cs, _old))} of them in the old 580) at --leg-load-hz {U}"
