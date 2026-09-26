@@ -7690,3 +7690,17 @@ the proposal's five lines. (1) two of the body loop's own sense encodings feed a
 **the terrain** (ledger 41). the body loop only ever built a flat floor; flygym ships blocks, gapped and mixed terrains. `--terrain` added: flat bit for bit; on blocks flygym declares no per-leg contact sensors (they exist only over a single ground geom), so the feet's force comes from the same contact iteration the segment reads use; the default 35 x 40 mm blocks world is 800 blocks of contact pairs and ran 25x slower than flat, a +-6 mm patch shifted the grid under his feet and he walked off its edge, so the patch is 20 mm on flygym's own grid alignment, 4x flat's cost. s12's best stands on 1.3 mm blocks of 0.1-0.2 mm for 5 s (feet 9.0 of 10.05 uN, thorax 1.18, no fall). the probe running now is the one the flat floor could not run: s11's and s12's bests, live, deaf and tonic, on mild blocks and on flygym's default 0.35 mm blocks. if the deaf twin falls where the live fly stands, the senses are doing what the anatomy says they do and the objective has been blind to it; if the deaf twin stands as well, the standing rhythm is sense-blind on any ground and the search has to be told to find one that listens.
 
 on nate's question about the listening rig on terrain: it cannot be used there as it is. the rig imposes a flat-floor clip's joint angles by position control; on blocks the feet would be driven into the ground and the controller would fight the contacts. the rig does feed the senses (the cord listens through them); what it lacks is the loop, and the terrain question is a loop question. what the rig answered, it answered on the flat: with a real step in the senses the promotors lock in phase. the terrain asks the other half: whether his own step, closed through his own senses, needs them.
+
+
+## on blocks, the deaf fly kneels (18:07 PDT, 09-25; `probe_terrain_s11`: s11's best on the flat, on 1.3 mm blocks of 0.1-0.2 mm, and on flygym's default 0.35 mm blocks; live, deaf (`--loop off`), tonic; two seeds each, 375 s)
+
+| ground | senses | v5 | weight on the feet | forward mm/s | rocking deg | coord |
+|---|---|---|---|---|---|---|
+| flat | live | 0.530 | 0.92 | 0.97 | 7.9 | 0.37 |
+| blocks 0.1-0.2 | live | 0.479 | 0.90 | 0.59 | 8.3 | 0.27 |
+| blocks 0.1-0.2 | deaf | 0.258 | 0.57 | 0.08 | 8.3 | 0.17 |
+| blocks 0.1-0.2 | tonic | 0.366 | 0.80 | 0.70 | 33.9 | 0.18 |
+| blocks 0.35 | live | 0.389 | 0.81 | 0.15 | 9.2 | 0.16 |
+| blocks 0.35 | deaf | 0.136 | 0.59 | 0.01 | 7.4 | 0.25 |
+
+**the flat floor was hiding it.** on glass the deaf twin scored 0.514 against the live fly's 0.530 and walked faster. on mild blocks the live fly keeps 0.90 of his weight on his feet and moves; the deaf one sinks onto his femora (0.57 on the feet, the kneeling of the s3-s6 era) and stops (0.08 mm/s); the tonic control stays up but rocks 34 deg. on flygym's default blocks the same, wider: live 0.81 on the feet, deaf 0.59. so the senses at these gains are doing what the anatomy says they do, holding the posture against the ground, and the objective has never asked them to, because a flat floor never varies. nate's terrain point, in the numbers, on the first probe. what they still do not do on blocks is time the step (coordination falls to 0.16-0.27, the speed to 0.15-0.59): the ground makes the senses necessary for standing, and necessary is not yet sufficient for walking. s12's basin on the same grounds is running.
