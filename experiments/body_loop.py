@@ -47,6 +47,7 @@ ap.add_argument("--claw-labels", default="50ext", help="which claw type is exten
 ap.add_argument("--senses", default="v1", choices=["v1", "v2"], help="the body's senses: v1 (the runs of record: the whole 580-cell floor at --leg-load-hz, the load row on every leg proprioceptor that is not claw or hook, the claw from the knee's angle away from the model's neutral pose) | v2 (campaign item 6, 09-22; world/leg_senses.npz): the floor and each leg's load row on campaniform + untyped only; club / hook / unclassified chordotonal held at 0 under the floor (the hooks still by velocity); the claw from |femur-tibia angle - 90 deg| / 60 deg (Mamiya 2018: tonic in angle, silent near 90), the flexion side on the flexion-tuned class as --claw-labels names it; the hair plates from the thorax-coxa pitch angle (--hp-hz); the leg's tactile cells on foot contact (--tactile-frac, --tactile-hz). hair plates and claw / hook ride on --loop position, load and tactile on --loop load")
 ap.add_argument("--hp-hz", type=float, default=30.0, help="--senses v2: the hair plates' rate at the coxa's joint limit, rising linearly from 0 at the coxa's neutral (thorax-coxa pitch; the limit is limit_joints' +-45 deg). UNSOURCED: a chosen number (life: 0 inside the working range, 20-60 Hz near the limits, Pratt 2026; the linear ramp over the whole half-range is ours)")
 # the sense encodings (09-25, docs/PROPOSAL_SENSORY_PLAN.md (a); ledger 40): defaults bit for bit with the runs of record
+ap.add_argument("--terrain", default="flat", help="the ground (09-25, ledger 41): flat (the runs of record) | blocks[:size:hmin:hmax:seed:half] (flygym's BlocksTerrainWorld on a +-half mm patch: blocks of size mm, heights 0.1 + uniform(hmin, hmax); the default 1.3 mm blocks at 0.35, half 6) | gapped[:gap:block:depth] | mixed. a sense-blind rhythm walks on glass; the terrain asks the senses a question")
 ap.add_argument("--hp-side", default="both", choices=["both", "split"], help="--senses v2: both = every hair plate type at one rate on either side of the coxa's neutral (the runs of record); split = SNpp45 (hp45) only on the protracted side (pitch under neutral) and SNpp52 + xx (hp52) only on the retracted side (Pratt 2026: a plate reports its own limit)")
 ap.add_argument("--hp-thr", type=float, default=0.0, help="--senses v2: the hair plates silent inside this fraction of the half-range from neutral, rising linearly to --hp-hz at the limit beyond it (0 = from neutral, the runs of record)")
 ap.add_argument("--untyped-enc", default="load", choices=["load", "unload", "off"], help="--senses v2: the untyped leg proprioceptors (SNppxx): load = in the load row with the campaniforms (the runs of record); unload = their own row at --leg-load-hz x clip(-dF/dt x 50 ms / F_stand, 0, 2), firing as the leg unloads (Harris 2022's unloading subgroup, unidentifiable in the file); off = not driven")
@@ -181,7 +182,7 @@ else:   # --senses v2 (campaign item 6, 09-22): every row from world/leg_senses.
     from fly_afterlife.receptors import Hold
     from fly_afterlife.leg_senses import leg_cells, union, counts
     LS = leg_cells(mbid); U = "(campaign item 6, 09-22; rate unsourced)"
-    _cs = union(LS, ("campaniform", "untyped")); _quiet = union(LS, ("club", "hook_39", "hook_41", "co_unclassified"))
+    _cs = union(LS, ("campaniform", "untyped") if args.untyped_enc == "load" else ("campaniform",))   # (09-25, REVIEW_SENSES_PHYSICS R1) off / unload take the untyped cells out of the floor as well, or the floor keeps them at 15 Hz tonic; _quiet = union(LS, ("club", "hook_39", "hook_41", "co_unclassified"))
     for rc in _fl:
         if rc.name == "floor_leg_proprio":
             _old = rc.cells; rc.cells = _cs; rc.transducer.source = rc.source = f"the standing floor on the leg's campaniform + untyped cells only (leg_senses.npz; {len(np.intersect1d(_cs, _old))} of them in the old 580) at --leg-load-hz {U}"
@@ -283,7 +284,15 @@ if args.muscles == "hill":   # (09-23, ledger row 27) FlyMimic's Hill muscles on
     MUS = dict(list=hill_legs.build(fly.mjcf_root, jm, lambda x: f"{x.parent.name}->{x.child.name}:{x.axis.value}", neutral_of, roles, _tol, arm_rule=args.hill_arm, force_scale=args.hill_force_scale, print=print))
 if not args.no_video: fly.add_tracking_camera("trackcam")
 from flygym.compose import TetheredWorld
-world = TetheredWorld() if args.tethered else FlatGroundWorld(); world.add_fly(fly, (0.0, 0.0, 2.0 if args.tethered else 0.5), Rotation3D(format="quat", values=(1, 0, 0, 0))); sim = Simulation(world); m = sim.mj_model; d = sim.mj_data
+def _terrain(spec):   # (09-25, ledger 41) the ground: flat (the runs of record) or flygym's complex terrains, so the senses are asked a question
+    kind, *a = spec.split(":"); a = [float(x) for x in a]
+    if kind == "flat": return FlatGroundWorld(), 0.0
+    from flygym.compose.world.complex_terrain import BlocksTerrainWorld, GappedTerrainWorld, MixedTerrainWorld
+    if kind == "blocks": size, hmin, hmax, seed, half = (a + [1.3, 0.35, 0.35, 0, 6.0])[:5]; return BlocksTerrainWorld(block_size=size, height_range=(hmin, hmax), rand_seed=int(seed), x_range=(-half, half), y_range=(-half, half)), 0.1 + hmax   # a patch of +-half mm (flygym's default 35 x 40 mm is 800 blocks of contact pairs and he moves a millimetre in 20 s: 25x slower)
+    if kind == "gapped": gap, block, depth = (a + [0.3, 1.0, 2.0])[:3]; return GappedTerrainWorld(gap_width=gap, block_width=block, gap_depth=depth), 0.0
+    if kind == "mixed": return MixedTerrainWorld(), 0.45
+    raise SystemExit(f"--terrain {spec}: flat | blocks[:size:hmin:hmax:seed] | gapped[:gap:block:depth] | mixed")
+world, z_terrain = (TetheredWorld(), 0.0) if args.tethered else _terrain(args.terrain); world.add_fly(fly, (0.0, 0.0, 2.0 if args.tethered else 0.5 + z_terrain), Rotation3D(format="quat", values=(1, 0, 0, 0))); sim = Simulation(world); m = sim.mj_model; d = sim.mj_data
 m.opt.gravity[2] *= args.gravity
 m.jnt_solref[:, 0] = 0.002; m.jnt_solimp[:, 0] = 0.99; m.jnt_solimp[:, 1] = 0.999   # stiff joint limits: the defaults (20 ms, 0.95) let a full torque spin a knee through 1,600 deg (09-22); this holds it within ~8 deg. a solver setting, not physiology
 all_dofs = fly.get_jointdofs_order(); dof_name = lambda x: f"{x.parent.name}->{x.child.name}:{x.axis.value}"; all_idx = {dof_name(x): i for i, x in enumerate(all_dofs)}
@@ -400,6 +409,8 @@ if args.kin_drive:   # (09-23) the clip, refit, looped and upsampled as kin_repl
 def leg_forces():
     """ground contact force magnitude per leg (model force units = uN), legs ordered lf lm lh rf rm rh (fly.get_legs_order())."""
     if args.tethered: return np.zeros(6)
+    if sim._intern_groundcontactsensorids_by_fly is None:   # (09-25) a complex terrain: flygym declares per-leg contact sensors only over a single ground geom (base_world._add_ground_contact_sensors), so the feet's force is the tarsi's summed contact force from the same iteration seg_forces runs; flat ground keeps the sensor, bit for bit
+        _cf = seg_forces(); return np.array([np.linalg.norm(_cf[TARS[i]].sum(0)) for i in range(6)])
     found, forces, *_ = sim.get_ground_contact_info("nmf"); return np.linalg.norm(np.asarray(forces), axis=1)
 from flygym.anatomy import BodySegment
 _SEG_G2O = {sim._internal_geomid_by_bodyseg_by_fly["nmf"][BodySegment(s_)]: i_ for i_, s_ in enumerate(segs)}   # geom id -> row, as flygym builds it on every call
