@@ -41,10 +41,12 @@ ap.add_argument("--freeze", default="", help="parameter names held at the start 
 ap.add_argument("--bounds", default="", help="per-set gain bounds, name:lo:hi,... (gains, not cube units; e.g. pushexc:0.5:6,pushMN:0.5:6)")
 ap.add_argument("--stds", default="", help="per-set step multipliers on sigma0, name:mult,... (pycma CMA_stds)")
 ap.add_argument("--stall", default="", help="GENS:DELTA: stop when the best-so-far has not risen by more than DELTA in GENS generations")
+ap.add_argument("--body-extra", default="", help="raw body flags appended to every body run and to the best's command line (09-25: e.g. '--terrain blocks:1.3:0.1:0.2:0'); recorded in the run's fixed settings")
 ap.add_argument("--min-sigma", type=float, default=0.0, help="stop when CMA's step in the cube falls under this")
 ap.add_argument("--start-from", default="", help="start CMA at another run's best vector (experiments/solver/runs/<name>/best.json) instead of the file's own; names that run lacks take the file's value")
 ap.add_argument("--time-one", action="store_true", help="evaluate the file's own vector once, report the timings, and exit (no CMA)")
 args = ap.parse_args()
+BODY_EXTRA = args.body_extra.split()
 
 RUN = os.path.join(HERE, "runs", args.name); os.makedirs(os.path.join(RUN, "evals"), exist_ok=True)
 LABEL = f"{TAG} {args.name}"; T_START = time.time(); DEADLINE = T_START + args.hours * 3600.0
@@ -118,7 +120,7 @@ def evaluate(gen: int, k: int, u, tag: str) -> dict:
     res = {}
     def one(seed):
         bo = os.path.join(d, f"{stem}_body_s{seed}")
-        rc, tb = run_proc([py, "experiments/body_loop.py"] + PR.body_flags(p, csv_path, seed, args.seconds, bo), bo + ".log")
+        rc, tb = run_proc([py, "experiments/body_loop.py"] + (PR.body_flags(p, csv_path, seed, args.seconds, bo) + BODY_EXTRA), bo + ".log")
         if rc != 0: res[seed] = dict(rc=rc, t=tb); return
         try: R = OB.read_body(bo, args.lift_rule); res[seed] = dict(rc=0, t=tb, reads=R, score=OB.score(R, args.objective))
         except Exception as e: res[seed] = dict(rc=-1, t=tb, err=repr(e))
@@ -196,7 +198,7 @@ def update_best():
     else: PR.write_csv(p, os.path.join(RUN, f"{TAG}_{args.name}_best.csv"), f"{TAG}_{args.name}")
     with open(os.path.join(RUN, f"{TAG}_{args.name}_best_flags.txt"), "w") as f:
         f.write(f"# {LABEL}: the best vector's body command line; NOT A RESULT\n# {PR.describe(p)}; score {b['total']:+.4f} ({b['tag']})\n")
-        f.write("uv run python experiments/body_loop.py " + " ".join(f"'{x}'" if " " in x else x for x in PR.body_flags(p, os.path.join(RUN, f"{TAG}_{args.name}_best.csv"), SEEDS[0], args.seconds, f"world/body/loop/{TAG}_{args.name}_best_s{SEEDS[0]}")) + "\n")
+        f.write("uv run python experiments/body_loop.py " + " ".join(f"'{x}'" if " " in x else x for x in (PR.body_flags(p, os.path.join(RUN, f"{TAG}_{args.name}_best.csv"), SEEDS[0], args.seconds, f"world/body/loop/{TAG}_{args.name}_best_s{SEEDS[0]}") + BODY_EXTRA)) + "\n")
     return b
 
 
@@ -205,7 +207,7 @@ def main():
     MN_TYPES = legmn_types()
     cfg_path = os.path.join(RUN, "config.json")
     fixed = dict(popsize=args.popsize, sigma0=args.sigma0, seconds=args.seconds, seeds=args.seeds, cord_seconds=args.cord_seconds, cord_seed=args.cord_seed,
-                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed, start_from=args.start_from, freeze=args.freeze, bounds=args.bounds, stds=args.stds)
+                 cord_runaway_hz=args.cord_runaway_hz, no_prefilter=args.no_prefilter, lift_rule=args.lift_rule, objective=args.objective, cma_seed=args.cma_seed, start_from=args.start_from, freeze=args.freeze, bounds=args.bounds, stds=args.stds, body_extra=args.body_extra)
     if os.path.exists(cfg_path):
         cfg = json.load(open(cfg_path)); diff = {k: (cfg["fixed"].get(k), v) for k, v in fixed.items() if cfg["fixed"].get(k) != v}
         if diff and not args.time_one: sys.exit(f"{LABEL}: resume with different fixed settings {diff}; use the original values or a new --name")
