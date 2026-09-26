@@ -61,7 +61,9 @@ ap.add_argument("--tactile-hz", type=float, default=20.0, help="--senses v2: the
 ap.add_argument("--slow-set", default="size", help="which cells the standing-tonus stand-in holds: stance_all (every motor neuron of the stance muscles regardless of size: the load-scaled tonus of docs/ASK.md (a), a stand-in for the slow-unit reflex on cells the size rule calls fast, labelled) | size (the 93 smallest leg MNs: measured to be the accessory flexors, a flexion tonus) | extensor (the stance muscles' motor neurons below the median input size, per leg: sternotrochanter, trochanter extensor, tibia extensor, pleural remotor, sternal posterior rotator; the standing tonus as life has it, on the slow members of the anti-gravity muscles (E))")
 ap.add_argument("--load-deriv", type=float, default=0.0, help="a rate-sensitive term on the load signal (the campaniform brief, Szczecinski 2021: campaniforms report dF/dt as well as F): the load rows and the stance tonus get clip(F/F_stand + G x dF/dt x 50 ms / F_stand, 0, 2), so unloading a leg cuts its stance drive before the load is gone and loading it adds; 0 = off (E)")
 ap.add_argument("--cocon", type=float, default=0.0, help="co-contraction: the swing muscles' motor neurons (trochanter flexors, tibia flexors, promotors, anterior rotators) held at this fraction of the stance tonus rate x load, so each joint is stiff mid-range instead of driven to its limit (standing in life is co-contraction; nate 09-22: the front legs are struts); 0 = extensors only")
-ap.add_argument("--adhesion", default="ltm", help="how the feet grip: ltm (the long tendon muscles' motor neurons, the honest hookup; unwired in this file, so never on) | contact (a labelled stand-in for the pulvilli's passive adhesion: a loaded foot sticks, an unloaded one releases; Ramdya lab convention: adhesion during stance) | off")
+ap.add_argument("--adhesion", default="ltm", help="how the feet grip: ltm (the long tendon muscles' motor neurons, the honest hookup; unwired in this file, so never on) | swing (as contact, and the leg's own levators release the pad: --adhesion-release; 09-25) | contact (a labelled stand-in for the pulvilli's passive adhesion: a loaded foot sticks, an unloaded one releases; Ramdya lab convention: adhesion during stance) | off")
+ap.add_argument("--adhesion-release", type=float, default=0.5, help="--adhesion swing (09-25, nate: 'lots of sliding... though maybe it would be like a glue trap if he has no way to unstick himself'): a loaded foot sticks (as contact) and its leg's own levators release it: the pad is off while the leg's trochanter levator spikes, low-passed at --adhesion-tau ms, exceed this many per ms; the swing command unsticks the foot, so the grip can be a fly's (several body weights) without a glue trap")
+ap.add_argument("--adhesion-tau", type=float, default=20.0)
 ap.add_argument("--adhesion-gain", type=float, default=1.0, help="adhesion force per foot in the model's uN (flygym's default actuator gain 1; a fly's pads hold several body weights)")
 ap.add_argument("--dn-playback", default="", help="drive the cord's descending neurons with the brain's own descending output as a recording: a whole-fly run's <run>.cells.npz with every DN type logged per chunk (100 ms); each DN cell in the cord is held at its own measured rate in that chunk, chunk by chunk (the headless preparation with the real channels; nate 09-22: not a head, a recording of one). replaces --walk / --walk-dn")
 ap.add_argument("--playback-start", type=float, default=2.0, help="seconds into the recording to start (after its warm-up)")
@@ -236,6 +238,8 @@ if args.slow_hz > 0:
 SLOW_BY_LEG = {leg: np.array([j for j in SLOW if legof[j] == leg], np.int64) for leg in LEG6}
 SWING = ("Tr flexor MN", "Acc. tr flexor MN", "Ti flexor MN", "Acc. ti flexor MN", "Tergopleural/Pleural promotor MN", "Sternal anterior rotator MN")
 SWING_BY_LEG = {leg: np.array([j for j in LEGMN if mty[j] in SWING and legof[j] == leg], np.int64) for leg in LEG6}
+ADH_SWING = args.adhesion == "swing"; LEV_LEGI = {int(j): LEG6.index(legof[j]) for j in LEGMN if mty[j] in ("Tr flexor MN", "Acc. tr flexor MN")} if ADH_SWING else {}; lev_cnt = np.zeros(6); lev_ema = np.zeros(6); ADH_D = float(np.exp(-1.0 / args.adhesion_tau))
+if ADH_SWING: print(f"--adhesion swing: {len(LEV_LEGI)} trochanter levator MNs release their leg's pad while their spikes (low-passed, tau {args.adhesion_tau:g} ms) exceed {args.adhesion_release:g} per ms; gain {args.adhesion_gain:g} uN")
 if args.slow_mv > 0: print(f"standing tonus as a current: {sum(len(v) for v in SLOW_BY_LEG.values())} stance MNs at {args.slow_mv} mV x load" + (f"; co-contraction: the swing MNs at {args.cocon} x that" if args.cocon > 0 else ""))
 if args.drive:   # (09-23, campaign item 7) as in world/cord.py: after every other row, so it overrides; gated below with every REG row
     from fly_afterlife.receptors import Hold
@@ -499,14 +503,14 @@ for ms in range(n_ms):
         ch = int((args.playback_start + max(t - args.warmup, 0.0)) * 10) if t >= args.warmup else -1; state["dn_hz"] = PB["hz"][min(ch, PB["n"] - 1)] if ch >= 0 else np.zeros(len(PB["cells"]), np.float32)
     ang = sim.get_joint_angles("nmf"); knee = np.array([(np.degrees(ang[knee_idx[l]]) - knee_neutral[l]) * knee_sign[l] for l in LEG6]); om = np.zeros(6) if prev_knee is None else (knee - prev_knee) * 1000.0; prev_knee = knee   # signed flexion FROM NEUTRAL (the review's F1: the centre was lost in the port from leg_loop.py)
     F = FLEG = leg_forces()   # always read (09-23, review R1: with load out of the loop the feet's force was never read, so 'no lifts' in those arms was zero by construction and the pads never engaged; the position+load path is unchanged)
-    if adh and args.adhesion == "contact": F = np.maximum(F - args.adhesion_gain * pad_on, 0.0)   # the review's F3: the contact reading includes the pad's pull while it is on
+    if adh and args.adhesion in ("contact", "swing"): F = np.maximum(F - args.adhesion_gain * pad_on, 0.0)   # the review's F3: the contact reading includes the pad's pull while it is on
     if np.isnan(F).any(): F = np.zeros(6); force_ok = False
     FLEG = F   # the leg sensor's reading, net of the pads: leg_force and ground keep this meaning whatever --load-from says
     if not args.tethered:   # (09-23, P1) the vertical ground reaction on the feet (tarsus1-5) and on the rest of each leg, per ms
         try:
             _cf = seg_forces(); FT[ms] = [_cf[TARS[i], 2].sum() for i in range(6)]; FO[ms] = [_cf[OTHL[i], 2].sum() for i in range(6)]; FB[ms] = np.abs(_cf[NONLEG, 2]).sum()
         except Exception: FT[ms] = FO[ms] = FB[ms] = np.nan
-    Ftar = np.maximum(FT[ms] - args.adhesion_gain * pad_on, 0.0) if (adh and args.adhesion == "contact") else np.maximum(FT[ms], 0.0)
+    Ftar = np.maximum(FT[ms] - args.adhesion_gain * pad_on, 0.0) if (adh and args.adhesion in ("contact", "swing")) else np.maximum(FT[ms], 0.0)
     FTN[ms] = Ftar
     if args.load_from == "tarsi": F = np.nan_to_num(Ftar)
     Fsm = F if ms == 0 else 0.8 * Fsm + 0.2 * F; dF = (Fsm - prevF) * 1000.0 if ms else np.zeros(6); prevF = Fsm.copy()
@@ -585,8 +589,10 @@ for ms in range(n_ms):
         hit = idx[ISLEG[idx]]   # np.isin(idx, LEGMN) as a table lookup (the same cells, in idx order)
         spk[ms // 10, LPOS[hit]] += 1   # hit has no repeats, so one fancy add is the per-spike loop
     else: hit = np.zeros(0, np.int64)
+    if ADH_SWING: lev_cnt[:] = 0.0
     for j in hit:   # what the body sees: the cord's spikes, or the Poisson trains, or nothing after a freeze
         j = int(j)
+        if ADH_SWING and j in LEV_LEGI: lev_cnt[LEV_LEGI[j]] += 1.0
         if j in grip_of: grip[grip_of[j]][ms: ms + KL] += f_w.get(j, 0.1) * K / args.sat
         elif TW is not None and j in TW["A"]: a_ = cell_sgn[j] * TW["A"][j]; TW["s"][cell_dof[j]] += a_; torque[cell_dof[j], ms] += a_   # a slow spike: a jump in the low-pass, felt from this ms
         elif MUS is not None and j in MUS["of"]:   # (--muscles hill) a spike adds the torque path's increment to its muscles' excitation: as a twitch, or its integral in this ms
@@ -600,6 +606,7 @@ for ms in range(n_ms):
         if ms % 10 == 0: MLOG[ms // 10] = (d.ctrl[MUS["ids"]], d.act[MUS["actadr"]], -d.actuator_force[MUS["ids"]])
     if adh and args.adhesion == "ltm": sim.set_leg_adhesion_states("nmf", np.array([grip[l][ms] > 0.05 for l in LEG6]))
     elif adh and args.adhesion == "contact": pad_on = F > 0.05; sim.set_leg_adhesion_states("nmf", pad_on)
+    elif adh and args.adhesion == "swing": lev_ema *= ADH_D; lev_ema += lev_cnt; pad_on = (F > 0.05) & (lev_ema < args.adhesion_release); sim.set_leg_adhesion_states("nmf", pad_on)   # (09-25) the leg's own levators release the pad
     elif adh: sim.set_leg_adhesion_states("nmf", np.zeros(6, bool))
     if KD is None:
         for _ in range(steps_per_ms): sim.step()
