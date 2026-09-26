@@ -46,6 +46,13 @@ ap.add_argument("--slow-mv", type=float, default=0.0, help="the standing-tonus s
 ap.add_argument("--claw-labels", default="50ext", help="which claw type is extension-tuned: 50ext (SNpp50, the E_table label) | 50flex (SNpp51 extension-tuned, the review's reading of the wiring: Lee 2025's rule); unsourced either way, so both are run")
 ap.add_argument("--senses", default="v1", choices=["v1", "v2"], help="the body's senses: v1 (the runs of record: the whole 580-cell floor at --leg-load-hz, the load row on every leg proprioceptor that is not claw or hook, the claw from the knee's angle away from the model's neutral pose) | v2 (campaign item 6, 09-22; world/leg_senses.npz): the floor and each leg's load row on campaniform + untyped only; club / hook / unclassified chordotonal held at 0 under the floor (the hooks still by velocity); the claw from |femur-tibia angle - 90 deg| / 60 deg (Mamiya 2018: tonic in angle, silent near 90), the flexion side on the flexion-tuned class as --claw-labels names it; the hair plates from the thorax-coxa pitch angle (--hp-hz); the leg's tactile cells on foot contact (--tactile-frac, --tactile-hz). hair plates and claw / hook ride on --loop position, load and tactile on --loop load")
 ap.add_argument("--hp-hz", type=float, default=30.0, help="--senses v2: the hair plates' rate at the coxa's joint limit, rising linearly from 0 at the coxa's neutral (thorax-coxa pitch; the limit is limit_joints' +-45 deg). UNSOURCED: a chosen number (life: 0 inside the working range, 20-60 Hz near the limits, Pratt 2026; the linear ramp over the whole half-range is ours)")
+# the sense encodings (09-25, docs/PROPOSAL_SENSORY_PLAN.md (a); ledger 40): defaults bit for bit with the runs of record
+ap.add_argument("--hp-side", default="both", choices=["both", "split"], help="--senses v2: both = every hair plate type at one rate on either side of the coxa's neutral (the runs of record); split = SNpp45 (hp45) only on the protracted side (pitch under neutral) and SNpp52 + xx (hp52) only on the retracted side (Pratt 2026: a plate reports its own limit)")
+ap.add_argument("--hp-thr", type=float, default=0.0, help="--senses v2: the hair plates silent inside this fraction of the half-range from neutral, rising linearly to --hp-hz at the limit beyond it (0 = from neutral, the runs of record)")
+ap.add_argument("--untyped-enc", default="load", choices=["load", "unload", "off"], help="--senses v2: the untyped leg proprioceptors (SNppxx): load = in the load row with the campaniforms (the runs of record); unload = their own row at --leg-load-hz x clip(-dF/dt x 50 ms / F_stand, 0, 2), firing as the leg unloads (Harris 2022's unloading subgroup, unidentifiable in the file); off = not driven")
+ap.add_argument("--sense-gain", default="", help="ROW[:PAIR]:G,... multiply a sense row's rate (ROW in claw_e claw_f hook_f hook_e hp hp45 hp52 load untyped tact; PAIR f / m / h, all pairs if omitted)")
+ap.add_argument("--sense-delay", type=int, default=0, help="every sense row's rate delivered from this many ms ago (Karashchuk 2025: 5-15 ms in life; 0 = none, the runs of record)")
+ap.add_argument("--sense-tonic", default="", help="a json of {row_leg: Hz}: those rows held at those rates whatever the body does (the tonic-senses control; review_senses_phase.py --tonic writes it)")
 ap.add_argument("--tactile-frac", type=float, default=0.25, help="--senses v2: the fraction of each leg's tactile cells driven while its foot is on the ground (a fixed random subset, seeded by --seed; the map cannot tell tarsal bristles from the rest). UNSOURCED: a chosen number")
 ap.add_argument("--tactile-hz", type=float, default=20.0, help="--senses v2: the tactile rate while the foot's contact force is over the pads' threshold (0.05 uN, as pad_on), 5x for the first 30 ms after touchdown (the onset burst), 0 off the ground. UNSOURCED: chosen rates (Corfas & Dudai 1990 give an onset burst and a plateau for bristles, no adult leg bristle has a recorded rate under walking contact)")
 ap.add_argument("--slow-set", default="size", help="which cells the standing-tonus stand-in holds: stance_all (every motor neuron of the stance muscles regardless of size: the load-scaled tonus of docs/ASK.md (a), a stand-in for the slow-unit reflex on cells the size rule calls fast, labelled) | size (the 93 smallest leg MNs: measured to be the accessory flexors, a flexion tonus) | extensor (the stance muscles' motor neurons below the median input size, per leg: sternotrochanter, trochanter extensor, tibia extensor, pleural remotor, sternal posterior rotator; the standing tonus as life has it, on the slow members of the anti-gravity muscles (E))")
@@ -83,7 +90,11 @@ ap.add_argument("--hill-arm", default="hinge", choices=["hinge", "norm"], help="
 ap.add_argument("--tethered", action="store_true", help="the tethered preparation (nate, 09-22: propped up): the thorax fixed in space, the legs free, no floor and no load; the position loop still closes"); ap.add_argument("--gravity", type=float, default=1.0, help="scale on gravity (0.1 = a tenth of his weight; a graded prop-up, diagnostic)")
 ap.add_argument("--walk-ramp", type=float, default=0.0, help="the command rises linearly over this many seconds after the warm-up instead of stepping on in one ms (nate 09-22: the fling at the 2 s mark; a walking bout's descending drive ramps in life, Aymanns 2022, Sapkal 2024 ramped their light)");
 ap.add_argument("--warmup", type=float, default=2.0); ap.add_argument("--no-video", action="store_true"); ap.add_argument("--fps", type=int, default=25); ap.add_argument("--playback-speed", type=float, default=1.0, help="native slow motion (09-23, nate): the renderer samples a frame every (1 / fps) x playback_speed of simulated time, so 0.25 at 30 fps is a frame every 8.3 ms and the clip plays at a quarter speed; 1.0 = real time (the default)")
-args = ap.parse_args(); t0 = time.time(); use_pos = "position" in args.loop; use_load = "load" in args.loop
+args = ap.parse_args()
+SENSE_ROWS = {"claw_e", "claw_f", "hook_f", "hook_e", "hp", "hp45", "hp52", "load", "untyped", "tact"}
+SENSE_GAIN = [((sp.split(":")[0], sp.split(":")[1] if len(sp.split(":")) == 3 else None), float(sp.split(":")[-1])) for sp in args.sense_gain.split(",") if sp]
+SENSE_TONIC = __import__("json").load(open(args.sense_tonic)) if args.sense_tonic else {}
+SENSE_BUF = []; SENSE_POST = bool(SENSE_GAIN or args.sense_delay > 0 or SENSE_TONIC); t0 = time.time(); use_pos = "position" in args.loop; use_load = "load" in args.loop
 if args.puppet:   # (TODO 4o) the puppet must be impossible to mistake for a result: every printed line carries PUPPET, and the saved args say so
     import builtins; _bprint = builtins.print
     def _pprint(*a, **k):
@@ -176,15 +187,20 @@ else:   # --senses v2 (campaign item 6, 09-22): every row from world/leg_senses.
             _old = rc.cells; rc.cells = _cs; rc.transducer.source = rc.source = f"the standing floor on the leg's campaniform + untyped cells only (leg_senses.npz; {len(np.intersect1d(_cs, _old))} of them in the old 580) at --leg-load-hz {U}"
     REG.classes.insert(len(_fl), ReceptorClass("floor_leg_quiet", _quiet, Hold(0.0, source="club / hook / unclassified chordotonal held at 0 under the floor: silent in a motionless leg (the hooks' velocity rows below override) (campaign item 6, 09-22)"), lambda st: True))
     for leg in LEG6:
-        sens[leg] = dict(claw_e=LS[leg]["claw_50"], claw_f=LS[leg]["claw_51"], hook_f=LS[leg]["hook_39"], hook_e=LS[leg]["hook_41"], hp=LS[leg]["hair_plate"],
-                         load=np.union1d(LS[leg]["campaniform"], LS[leg]["untyped"]).astype(np.int64))
+        sens[leg] = dict(claw_e=LS[leg]["claw_50"], claw_f=LS[leg]["claw_51"], hook_f=LS[leg]["hook_39"], hook_e=LS[leg]["hook_41"])
+        if args.hp_side == "split": sens[leg]["hp45"] = LS[leg]["hair_plate_45"]; sens[leg]["hp52"] = np.union1d(LS[leg]["hair_plate_52"], LS[leg]["hair_plate_xx"]).astype(np.int64)
+        else: sens[leg]["hp"] = LS[leg]["hair_plate"]
+        if args.untyped_enc == "load": sens[leg]["load"] = np.union1d(LS[leg]["campaniform"], LS[leg]["untyped"]).astype(np.int64)
+        else: sens[leg]["load"] = LS[leg]["campaniform"]; sens[leg]["untyped"] = LS[leg]["untyped"]
         _t = LS[leg]["tactile"]; _n = int(round(args.tactile_frac * len(_t)))
         sens[leg]["tact"] = np.sort(np.random.default_rng([args.seed, 6, LEG6.index(leg)]).choice(_t, _n, replace=False)).astype(np.int64) if _n else np.zeros(0, np.int64)
         SRC = dict(claw_e=f"SNpp50: --claw-hz x |femur-tibia - 90 deg| / 60 deg on the side --claw-labels gives it (null at 90: Mamiya 2018) {U}", claw_f=f"SNpp51: as SNpp50, the other side of 90 deg {U}",
                    hook_f=f"SNpp39: flexion velocity, --hook-hz at --hook-vel {U}", hook_e=f"SNpp41: extension velocity, --hook-hz at --hook-vel {U}",
-                   hp=f"hair plates 45 + 52 + xx: --hp-hz x |coxa pitch - neutral| / (limit - neutral) {U}", load=f"campaniform + untyped: --leg-load-hz x load (F / F_stand) {U}",
+                   hp=f"hair plates 45 + 52 + xx: --hp-hz x |coxa pitch - neutral| / (limit - neutral) {U}", load=f"campaniform{' + untyped' if args.untyped_enc == 'load' else ''}: --leg-load-hz x load (F / F_stand) {U}",
+                   hp45=f"SNpp45: --hp-hz x (neutral - coxa pitch) / (neutral - limit) on the protracted side only, --hp-thr {args.hp_thr} (Pratt 2026; 09-25)", hp52=f"SNpp52 + xx: the same on the retracted side only (09-25)",
+                   untyped=f"SNppxx: --leg-load-hz x clip(-dF/dt x 50 ms / F_stand, 0, 2), firing as the leg unloads (Harris 2022; 09-25)",
                    tact=f"tactile, a seeded {args.tactile_frac} of the leg's cells: --tactile-hz on contact, x5 for the first 30 ms {U}")
-        for k in (("claw_e", "claw_f", "hook_f", "hook_e", "hp") if use_pos else ()) + (("load", "tact") if use_load else ()):
+        for k in (("claw_e", "claw_f", "hook_f", "hook_e") + (("hp45", "hp52") if args.hp_side == "split" else ("hp",)) if use_pos else ()) + (("load", "tact") + (("untyped",) if args.untyped_enc == "unload" else ()) if use_load else ()):
             if len(sens[leg][k]): REG.add(ReceptorClass(f"{k}_{leg}", sens[leg][k], Rate(k, SRC[k]), (lambda kk: (lambda st: st[kk]))(f"{k}_{leg}")))
     print("--senses v2: the leg map (world/leg_senses.npz) per leg:\n" + counts(LS, ("tactile", "claw_50", "claw_51", "hook_39", "hook_41", "club", "co_unclassified", "hair_plate", "campaniform", "untyped")))
     print("--senses v2: the rows per leg:\n" + "\n".join(f"  {k:6s} " + " ".join(f"{l} {len(sens[l][k]):4d}" for l in LEG6) for k in sens["lf"]) + f"\n  floor_leg_proprio {len(_cs)} cells (was {len(_old)}), floor_leg_quiet {len(_quiet)} cells at 0")
@@ -490,13 +506,26 @@ for ms in range(n_ms):
         state[f"load_{leg}"] = args.leg_load_hz * ld; state[f"slow_{leg}"] = args.slow_hz * ld; state[f"cocon_{leg}"] = args.cocon * args.slow_hz * ld
         if args.senses == "v2":   # (campaign item 6, 09-22) hair plates from the coxa's pitch; touch while the foot is on the ground (pad_on's threshold)
             a_ = float(ang[cx_idx[leg]]); n_ = cx_n[leg]; lo_, hi_ = cx_rng[leg]
-            state[f"hp_{leg}"] = args.hp_hz * clip01((a_ - n_) / max(hi_ - n_, 1e-9) if a_ >= n_ else (n_ - a_) / max(n_ - lo_, 1e-9))
+            x_ = clip01((a_ - n_) / max(hi_ - n_, 1e-9) if a_ >= n_ else (n_ - a_) / max(n_ - lo_, 1e-9))
+            if args.hp_thr > 0: x_ = clip01((x_ - args.hp_thr) / (1.0 - args.hp_thr))
+            if args.hp_side == "split": state[f"hp45_{leg}"] = args.hp_hz * x_ if a_ < n_ else 0.0; state[f"hp52_{leg}"] = args.hp_hz * x_ if a_ >= n_ else 0.0
+            else: state[f"hp_{leg}"] = args.hp_hz * x_
+            if args.untyped_enc == "unload": state[f"untyped_{leg}"] = args.leg_load_hz * clip01(-dF[i] * 0.05 / F_stand, 2.0)
             on_ = bool(F[i] > 0.05)
             if on_ and not was_on[i]: t_touch[i] = t
             was_on[i] = on_; state[f"tact_{leg}"] = (args.tactile_hz * (5.0 if (t - t_touch[i]) < 0.030 - 1e-9 else 1.0)) if on_ else 0.0
         if args.slow_mv > 0:
             if len(SLOW_BY_LEG[leg]): M._ext[SLOW_BY_LEG[leg]] = np.float32(args.slow_mv * ld)
             if args.cocon > 0 and len(SWING_BY_LEG[leg]): M._ext[SWING_BY_LEG[leg]] = np.float32(args.cocon * args.slow_mv * ld)
+    if SENSE_POST:   # (09-25) gains, a delay, a tonic hold on the sense rows; skipped entirely at the defaults
+        for (row, pair), g in SENSE_GAIN:
+            for leg in LEG6:
+                if (pair is None or leg[1] == pair) and f"{row}_{leg}" in state: state[f"{row}_{leg}"] *= g
+        if args.sense_delay > 0:
+            SENSE_BUF.append({k: state[k] for k in state if k.rsplit("_", 1)[0] in SENSE_ROWS})
+            if len(SENSE_BUF) > args.sense_delay: state.update(SENSE_BUF.pop(0))
+        for k, v in SENSE_TONIC.items():
+            if k in state: state[k] = v
     KA[ms] = knee; FL[ms] = FLEG
     if ms % 10 == 0: JA[ms // 10] = np.degrees(ang)
     REG.apply(M, state, t, 0.001); M.step(); idx = M.last_idx
